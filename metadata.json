@@ -1,0 +1,6 @@
+{
+  "name": "SHADOW TRAP",
+  "description": "Escape 5 mysterious worlds and 50 treacherous levels while outrunning your own deadly Shadow Copy in a 2D atmospheric cartoon platformer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

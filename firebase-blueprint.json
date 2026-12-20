@@ -1,0 +1,463 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public, non-PII profile for a SHADOW TRAP 4.0 player used for friends, multiplayer presence, and rankings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 12,
+          "pattern": "^ST-[A-Z0-9]{6}$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "selectedSkin": {
+          "type": "string",
+          "enum": [
+            "lantern_wanderer",
+            "crimson_ronin",
+            "eclipse_knight",
+            "phantom_rogue",
+            "astral_warden",
+            "void_sovereign"
+          ]
+        },
+        "equippedWeapon": {
+          "type": "string",
+          "enum": [
+            "shadow_sword",
+            "dark_blade",
+            "crystal_blade",
+            "flame_sword",
+            "legendary_shadow_blade",
+            "eclipse_katana",
+            "void_reaper",
+            "dawnbreaker"
+          ]
+        },
+        "playerLevel": {
+          "type": "number"
+        },
+        "xp": {
+          "type": "number"
+        },
+        "pvpRating": {
+          "type": "number"
+        },
+        "pvpWins": {
+          "type": "number"
+        },
+        "pvpLosses": {
+          "type": "number"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerCode",
+        "username",
+        "selectedSkin",
+        "equippedWeapon",
+        "playerLevel",
+        "xp",
+        "pvpRating",
+        "pvpWins",
+        "pvpLosses",
+        "online",
+        "lastSeen",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateCloudSave": {
+      "title": "PrivateCloudSave",
+      "description": "Owner-only private cloud save snapshot and account metadata isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "saveVersion": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "savePayload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "deviceLabel",
+        "saveVersion",
+        "clientUpdatedAt",
+        "savePayload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Confirmed friend link stored under a user's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "friendPlayerCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 12,
+          "pattern": "^ST-[A-Z0-9]{6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "friendUid",
+        "friendUsername",
+        "friendPlayerCode",
+        "createdAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending, accepted, or rejected friend request between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "fromPlayerCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 12,
+          "pattern": "^ST-[A-Z0-9]{6}$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fromUid",
+        "fromUsername",
+        "fromPlayerCode",
+        "toUid",
+        "toUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityLevel": {
+      "title": "CommunityLevel",
+      "description": "Validated user-created level published to the SHADOW TRAP community browser.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "worldId": {
+          "type": "string",
+          "enum": ["forest", "city", "underground", "castle", "shadow"]
+        },
+        "weather": {
+          "type": "string",
+          "enum": ["clear", "rain", "thunderstorm", "fog", "ash"]
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "normal", "hard", "extreme"]
+        },
+        "validated": {
+          "type": "boolean"
+        },
+        "playCount": {
+          "type": "number"
+        },
+        "likesCount": {
+          "type": "number"
+        },
+        "levelData": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorUid",
+        "authorUsername",
+        "title",
+        "description",
+        "worldId",
+        "weather",
+        "difficulty",
+        "validated",
+        "playCount",
+        "likesCount",
+        "levelData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LevelLike": {
+      "title": "LevelLike",
+      "description": "Atomic per-user like marker for a community level.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "levelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "levelId", "createdAt"]
+    },
+    "FavoriteLevel": {
+      "title": "FavoriteLevel",
+      "description": "Owner-only bookmarked community level.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "levelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "levelTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "levelId", "levelTitle", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Moderation report for inappropriate community levels, players, or chat behavior.",
+      "type": "object",
+      "properties": {
+        "reporterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["level", "player", "chat"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["inappropriate", "impossible", "spam", "harassment", "cheating"]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewed", "dismissed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reporterUid",
+        "targetType",
+        "targetId",
+        "reason",
+        "details",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public non-PII player profiles for friend lookup, multiplayer presence, and rankings."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateCloudSave" },
+      "description": "Owner-only cloud save snapshots and private account metadata."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Confirmed friend relationships for a player."
+    },
+    "/users/{userId}/favorites/{levelId}": {
+      "schema": { "$ref": "#/entities/FavoriteLevel" },
+      "description": "Player's bookmarked community levels."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request workflow documents between two players."
+    },
+    "/communityLevels/{levelId}": {
+      "schema": { "$ref": "#/entities/CommunityLevel" },
+      "description": "Validated custom levels published to the global community browser."
+    },
+    "/communityLevels/{levelId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/LevelLike" },
+      "description": "Atomic per-user like records synchronized with communityLevels.likesCount."
+    },
+    "/contentReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Moderation reports submitted by verified players."
+    }
+  }
+}

@@ -1,0 +1,518 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection check document (public read-only, zero PII)
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Reusable Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidSkin(v) {
+      return v in [
+        'lantern_wanderer',
+        'crimson_ronin',
+        'eclipse_knight',
+        'phantom_rogue',
+        'astral_warden',
+        'void_sovereign'
+      ];
+    }
+
+    function isValidWeapon(v) {
+      return v in [
+        'shadow_sword',
+        'dark_blade',
+        'crystal_blade',
+        'flame_sword',
+        'legendary_shadow_blade',
+        'eclipse_katana',
+        'void_reaper',
+        'dawnbreaker'
+      ];
+    }
+
+    function isValidWorld(v) {
+      return v in ['forest', 'city', 'underground', 'castle', 'shadow'];
+    }
+
+    function isValidWeather(v) {
+      return v in ['clear', 'rain', 'thunderstorm', 'fog', 'ash'];
+    }
+
+    function isValidDifficulty(v) {
+      return v in ['easy', 'normal', 'hard', 'extreme'];
+    }
+
+    function isValidPlayerCode(code) {
+      return code is string && code.size() >= 9 && code.size() <= 12 && code.matches('^ST-[A-Z0-9]{6}$');
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 2 && name.size() <= 24 && name.matches('^[a-zA-Z0-9_\\- ]+$');
+    }
+
+    // -------------------------------------------------------------------------
+    // Pillar 2: Entity Validation Blueprints (called on both create & update)
+    // -------------------------------------------------------------------------
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'playerCode', 'username', 'selectedSkin', 'equippedWeapon',
+          'playerLevel', 'xp', 'pvpRating', 'pvpWins', 'pvpLosses',
+          'online', 'lastSeen', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'playerCode', 'username', 'selectedSkin', 'equippedWeapon',
+          'playerLevel', 'xp', 'pvpRating', 'pvpWins', 'pvpLosses',
+          'online', 'lastSeen', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidPlayerCode(data.playerCode)
+        && isValidUsername(data.username)
+        && isValidSkin(data.selectedSkin)
+        && isValidWeapon(data.equippedWeapon)
+        && data.playerLevel is number && data.playerLevel >= 1 && data.playerLevel <= 999
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.pvpRating is number && data.pvpRating >= 100 && data.pvpRating <= 5000
+        && data.pvpWins is number && data.pvpWins >= 0 && data.pvpWins <= 100000
+        && data.pvpLosses is number && data.pvpLosses >= 0 && data.pvpLosses <= 100000
+        && data.online is bool
+        && data.lastSeen is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateCloudSave(data) {
+      return data.keys().hasAll([
+          'uid', 'deviceLabel', 'saveVersion', 'clientUpdatedAt',
+          'savePayload', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'deviceLabel', 'saveVersion', 'clientUpdatedAt',
+          'savePayload', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 64
+        && data.saveVersion is number && data.saveVersion >= 1 && data.saveVersion <= 10
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() >= 10 && data.clientUpdatedAt.size() <= 40
+        && data.savePayload is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendEntry(data) {
+      return data.keys().hasAll(['ownerUid', 'friendUid', 'friendUsername', 'friendPlayerCode', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'friendUid', 'friendUsername', 'friendPlayerCode', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.friendUid)
+        && data.ownerUid != data.friendUid
+        && isValidUsername(data.friendUsername)
+        && isValidPlayerCode(data.friendPlayerCode)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFavoriteLevel(data) {
+      return data.keys().hasAll(['userId', 'levelId', 'levelTitle', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'levelId', 'levelTitle', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.levelId)
+        && data.levelTitle is string && data.levelTitle.size() >= 1 && data.levelTitle.size() <= 48
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll([
+          'fromUid', 'fromUsername', 'fromPlayerCode', 'toUid', 'toUsername',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromUsername', 'fromPlayerCode', 'toUid', 'toUsername',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && isValidUsername(data.fromUsername)
+        && isValidPlayerCode(data.fromPlayerCode)
+        && isValidUsername(data.toUsername)
+        && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityLevel(data) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'authorUsername', 'title', 'description',
+          'worldId', 'weather', 'difficulty', 'validated',
+          'playCount', 'likesCount', 'levelData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'authorUsername', 'title', 'description',
+          'worldId', 'weather', 'difficulty', 'validated',
+          'playCount', 'likesCount', 'levelData', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.authorUid)
+        && isValidUsername(data.authorUsername)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 48
+        && data.description is string && data.description.size() <= 220
+        && isValidWorld(data.worldId)
+        && isValidWeather(data.weather)
+        && isValidDifficulty(data.difficulty)
+        && data.validated == true
+        && data.playCount is number && data.playCount >= 0 && data.playCount <= 10000000
+        && data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000
+        && data.levelData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLevelLike(data) {
+      return data.keys().hasAll(['userId', 'levelId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'levelId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.levelId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContentReport(data) {
+      return data.keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'])
+        && isValidId(data.reporterUid)
+        && data.targetType in ['level', 'player', 'chat']
+        && isValidId(data.targetId)
+        && data.reason in ['inappropriate', 'impossible', 'spam', 'harassment', 'cheating']
+        && data.details is string && data.details.size() <= 300
+        && data.status in ['open', 'reviewed', 'dismissed']
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Registry (client read-only for own entry, no client writes)
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Public Player Profiles (Non-PII)
+    // -------------------------------------------------------------------------
+    match /players/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.playerCode is string;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().playerLevel == 1
+        && incoming().xp == 0
+        && incoming().pvpRating == 1000
+        && incoming().pvpWins == 0
+        && incoming().pvpLosses == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastSeen == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().playerCode == existing().playerCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'selectedSkin', 'equippedWeapon',
+              'online', 'lastSeen', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Private User Subcollections (PII Isolated, Owner-Only)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'cloudSave'
+          && isOwner(userId)
+          && isValidPrivateCloudSave(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'cloudSave'
+          && isOwner(userId)
+          && isValidPrivateCloudSave(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceLabel', 'saveVersion', 'clientUpdatedAt', 'savePayload', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      match /friends/{friendUid} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(friendUid)
+          && (isOwner(userId) || request.auth.uid == friendUid);
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && isValidFriendEntry(incoming())
+          && incoming().ownerUid == userId
+          && incoming().friendUid == friendUid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/players/$(userId))
+          && exists(/databases/$(database)/documents/players/$(friendUid))
+          && (
+            (isOwner(userId) && (
+              getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + userId)).data.status == 'accepted' ||
+              getAfter(/databases/$(database)/documents/friendRequests/$(userId + '_' + friendUid)).data.status == 'accepted'
+            )) ||
+            (request.auth.uid == friendUid && (
+              getAfter(/databases/$(database)/documents/friendRequests/$(userId + '_' + friendUid)).data.status == 'accepted'
+            ))
+          );
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && (isOwner(userId) || request.auth.uid == friendUid);
+      }
+
+      match /favorites/{levelId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(levelId) && isOwner(userId);
+        allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(levelId)
+          && isOwner(userId)
+          && isValidFavoriteLevel(incoming())
+          && incoming().levelId == levelId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/communityLevels/$(levelId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(levelId) && isOwner(userId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Friend Requests (Terminal State Locked)
+    // -------------------------------------------------------------------------
+    match /friendRequests/{requestId} {
+      allow get: if isVerifiedUser()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+      allow list: if isVerifiedUser()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && requestId == (incoming().fromUid + '_' + incoming().toUid)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/players/$(incoming().toUid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().fromUsername == existing().fromUsername
+        && incoming().fromPlayerCode == existing().fromPlayerCode
+        && incoming().toUsername == existing().toUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'pending'
+            && existing().toUid == request.auth.uid
+            && incoming().status in ['accepted', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // Community Levels & Atomic Likes Subcollection
+    // -------------------------------------------------------------------------
+    match /communityLevels/{levelId} {
+      allow get: if isSignedIn() && isValidId(levelId)
+        && (existing().validated == true || existing().authorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.validated == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(levelId)
+        && isValidCommunityLevel(incoming())
+        && incoming().id == levelId
+        && incoming().authorUid == request.auth.uid
+        && incoming().playCount == 0
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(levelId)
+        && isValidCommunityLevel(incoming())
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          // Action 1: Author edits level metadata/layout (cannot spoof playCount or likesCount)
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'worldId', 'weather', 'difficulty', 'levelData', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Atomic Like (+1 with matching /likes/{uid} doc created in same batch)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && existsAfter(/databases/$(database)/documents/communityLevels/$(levelId)/likes/$(request.auth.uid))
+          ) ||
+          // Action 3: Atomic Unlike (-1 with matching /likes/{uid} doc deleted in same batch)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount - 1
+            && !existsAfter(/databases/$(database)/documents/communityLevels/$(levelId)/likes/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(levelId)
+        && (existing().authorUid == request.auth.uid || isAdmin());
+
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(levelId) && isValidId(userId)
+          && exists(/databases/$(database)/documents/communityLevels/$(levelId));
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(levelId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidLevelLike(incoming())
+          && incoming().levelId == levelId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/communityLevels/$(levelId))
+          && getAfter(/databases/$(database)/documents/communityLevels/$(levelId)).data.likesCount
+             == get(/databases/$(database)/documents/communityLevels/$(levelId)).data.likesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(levelId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/communityLevels/$(levelId))
+          && getAfter(/databases/$(database)/documents/communityLevels/$(levelId)).data.likesCount
+             == get(/databases/$(database)/documents/communityLevels/$(levelId)).data.likesCount - 1;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Moderation Reports
+    // -------------------------------------------------------------------------
+    match /contentReports/{reportId} {
+      allow get: if isVerifiedUser()
+        && isValidId(reportId)
+        && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() && resource.data.status is string;
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidContentReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidContentReport(incoming())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+  }
+}

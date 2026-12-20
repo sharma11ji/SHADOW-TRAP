@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --st-bg: #09090f;
+    --st-surface: #131420;
+    --st-surface-elevated: #1a1c2b;
+    --st-accent-purple: #7c3aed;
+    --st-accent-blue: #38bdf8;
+    --st-text: #f8fafc;
+    --st-muted: #94a3b8;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #09090f;
+    color: #f8fafc;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .gameplay-surface {
+    touch-action: none;
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .overflow-y-auto,
+  .overflow-auto {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-text-stroke {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px rgba(9, 9, 15, 0.9);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.safe-area-inset {
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .safe-area-inset {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
+
+@keyframes heroFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes scarfWave {
+  0%, 100% {
+    transform: rotate(0deg) translateX(0px);
+  }
+  50% {
+    transform: rotate(-3.5deg) translateX(-2px);
+  }
+}
+
+@keyframes lanternPulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes rotatePhoneHint {
+  0%, 20% {
+    transform: rotate(0deg);
+  }
+  55%, 80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-hero-float {
+  animation: heroFloat 3.8s ease-in-out infinite;
+}
+
+.animate-scarf-wave {
+  transform-origin: 48% 52%;
+  animation: scarfWave 2.8s ease-in-out infinite;
+}
+
+.animate-lantern-pulse {
+  transform-origin: center;
+  animation: lanternPulse 3.2s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: heroFloat 3.6s ease-in-out infinite;
+}
+
+.animate-rotate-phone {
+  animation: rotatePhoneHint 2.6s ease-in-out infinite;
+}
+
+/* Minimal custom range slider styling */
+input[type='range'].st-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
+input[type='range'].st-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 2px solid #7c3aed;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].st-slider::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+
+input[type='range'].st-slider-blue::-webkit-slider-thumb {
+  border-color: #38bdf8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-float,
+  .animate-scarf-wave,
+  .animate-lantern-pulse,
+  .animate-float-slow,
+  .animate-rotate-phone {
+    animation: none;
+  }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SHADOW TRAP</string>
+    <!-- Replace with your numeric Google Play Console Games Services Project ID before Play upload -->
+    <string name="game_services_project_id" translatable="false">000000000000</string>
+</resources>
