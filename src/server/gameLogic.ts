@@ -143,6 +143,8 @@ export interface LeaderboardSubmissionPayload {
   xp?: number;
   playerLevel?: number;
   runDurationSec?: number;
+  dateKey?: string;
+  submissionKey?: string;
 }
 
 /**
@@ -195,6 +197,23 @@ export function validateLeaderboardSubmission(
     };
   }
 
+  if (category === 'daily_challenge') {
+    const clearTime = Number(payload.clearTimeSec);
+    const dateKey = typeof payload.dateKey === 'string' ? payload.dateKey.trim() : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      return { ok: false, reason: 'Invalid daily challenge date key.' };
+    }
+    if (!Number.isFinite(clearTime) || clearTime < 4.0 || clearTime > 1800) {
+      return { ok: false, reason: 'Daily clear time failed plausibility check.' };
+    }
+    const rounded = Math.round(clearTime * 100) / 100;
+    return {
+      ok: true,
+      normalizedScore: Math.round(1000000 - rounded * 100),
+      displayValue: `${rounded.toFixed(2)}s`,
+    };
+  }
+
   if (category === 'top_players' || category === 'weekly' || category === 'monthly') {
     const playerLevel = Math.floor(Number(payload.playerLevel));
     const xp = Math.floor(Number(payload.xp));
@@ -213,6 +232,106 @@ export function validateLeaderboardSubmission(
   }
 
   return { ok: false, reason: 'Unknown leaderboard category.' };
+}
+
+export function getUtcDateInfo(now = new Date()): {
+  dateKey: string;
+  nextResetIso: string;
+  msUntilReset: number;
+} {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+  const nextMidnight = new Date(Date.UTC(y, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+  return {
+    dateKey: `${y}-${m}-${d}`,
+    nextResetIso: nextMidnight.toISOString(),
+    msUntilReset: Math.max(0, nextMidnight.getTime() - now.getTime()),
+  };
+}
+
+export interface RawGhostSampleInput {
+  t: number;
+  x: number;
+  y: number;
+  f: number;
+}
+
+export function downsampleGhostSamples(
+  samples: Array<{ t: number; x: number; y: number; f: 1 | -1 }>,
+  maxSamples = 240,
+): Array<{ t: number; x: number; y: number; f: 1 | -1 }> {
+  if (samples.length <= maxSamples) return samples;
+  const result: Array<{ t: number; x: number; y: number; f: 1 | -1 }> = [];
+  const step = (samples.length - 1) / (maxSamples - 1);
+  for (let i = 0; i < maxSamples; i++) {
+    result.push(samples[Math.round(i * step)]);
+  }
+  return result;
+}
+
+export function validateGhostSubmission(body: {
+  levelNumber?: unknown;
+  clearTimeSec?: unknown;
+  samples?: unknown;
+}):
+  | {
+      ok: true;
+      levelNumber: number;
+      clearTimeSec: number;
+      samples: Array<{ t: number; x: number; y: number; f: 1 | -1 }>;
+    }
+  | { ok: false; reason: string } {
+  const levelNumber = Math.floor(Number(body.levelNumber));
+  const clearTimeSec = Number(body.clearTimeSec);
+  if (!Number.isFinite(levelNumber) || levelNumber < 1 || levelNumber > 51) {
+    return { ok: false, reason: 'Invalid level number for ghost.' };
+  }
+  if (!Number.isFinite(clearTimeSec) || clearTimeSec < 3.5 || clearTimeSec > 1800) {
+    return { ok: false, reason: 'Ghost clear time failed plausibility check.' };
+  }
+  if (!Array.isArray(body.samples) || body.samples.length < 4 || body.samples.length > 600) {
+    return { ok: false, reason: 'Ghost sample count out of bounds (4–600).' };
+  }
+
+  const sanitized: Array<{ t: number; x: number; y: number; f: 1 | -1 }> = [];
+  let prevT = -1;
+  for (const raw of body.samples as RawGhostSampleInput[]) {
+    if (!raw || typeof raw !== 'object') {
+      return { ok: false, reason: 'Malformed ghost sample.' };
+    }
+    const t = Number(raw.t);
+    const x = Number(raw.x);
+    const y = Number(raw.y);
+    if (
+      !Number.isFinite(t) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      t < 0 ||
+      t > clearTimeSec + 5 ||
+      Math.abs(x) > 50000 ||
+      Math.abs(y) > 20000
+    ) {
+      return { ok: false, reason: 'Ghost sample coordinates out of bounds.' };
+    }
+    if (t < prevT) {
+      return { ok: false, reason: 'Ghost timestamps must be non-decreasing.' };
+    }
+    prevT = t;
+    sanitized.push({
+      t: Math.round(t * 10) / 10,
+      x: Math.round(x),
+      y: Math.round(y),
+      f: Number(raw.f) === -1 ? -1 : 1,
+    });
+  }
+
+  return {
+    ok: true,
+    levelNumber,
+    clearTimeSec: Math.round(clearTimeSec * 100) / 100,
+    samples: downsampleGhostSamples(sanitized, 240),
+  };
 }
 
 export function getPeriodKeys(now = new Date()): { weekKey: string; monthKey: string; seasonKey: string } {

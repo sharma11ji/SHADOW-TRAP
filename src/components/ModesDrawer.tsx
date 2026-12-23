@@ -1,13 +1,16 @@
 import React from 'react';
 import {
+  Building2,
   Calendar,
   Compass,
   Globe,
   Hammer,
   Infinity as InfinityIcon,
+  Skull,
   Swords,
   Trophy,
 } from 'lucide-react';
+import { TROLL_TAGLINE } from '../game/troll/levels';
 import { ModalShell } from './ModalShell';
 
 interface ModesDrawerProps {
@@ -21,6 +24,8 @@ interface ModesDrawerProps {
   onOpenOnlineHub: () => void;
   onOpenLevelEditor: () => void;
   onOpenCommunity: () => void;
+  onOpenTroll: () => void;
+  onOpenRealty: () => void;
   onClose: () => void;
 }
 
@@ -35,6 +40,8 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
   onOpenOnlineHub,
   onOpenLevelEditor,
   onOpenCommunity,
+  onOpenTroll,
+  onOpenRealty,
   onClose,
 }) => {
   const hi = language === 'hi';
@@ -56,6 +63,24 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
       icon: <Compass className="w-4 h-4 text-[#A78BFA]" />,
       accent: 'hover:border-[#7C3AED]/60',
       onClick: onEnterOpenWorld,
+    },
+    {
+      id: 'troll',
+      testId: 'drawer-troll',
+      label: hi ? 'ट्रॉल मोड' : 'Troll Mode',
+      meta: hi ? 'हर लेवल झूठ' : 'Har level jhooth bolta hai',
+      icon: <Skull className="w-4 h-4 text-[#f6c000]" />,
+      accent: 'hover:border-[#f6c000]/75',
+      onClick: onOpenTroll,
+    },
+    {
+      id: 'realty',
+      testId: 'drawer-realty-rush',
+      label: hi ? 'रियल्टी रश' : 'Realty Rush',
+      meta: hi ? 'प्रॉपर्टी टाइकून' : 'Property Tycoon',
+      icon: <Building2 className="w-4 h-4 text-[#0f766e]" />,
+      accent: 'hover:border-[#0f766e]/80',
+      onClick: onOpenRealty,
     },
     {
       id: 'daily',
@@ -129,6 +154,7 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
             key={m.id}
             type="button"
             data-testid={m.testId}
+            title={m.id === 'troll' ? TROLL_TAGLINE : undefined}
             onClick={m.onClick}
             className={`group flex flex-col items-start gap-1.5 p-2 rounded-[10px] bg-[#181A29]/90 border border-white/[0.08] ${m.accent} active:scale-[0.97] transition-all cursor-pointer text-left min-w-0`}
           >

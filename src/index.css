@@ -146,6 +146,19 @@
   animation: rotatePhoneHint 2.6s ease-in-out infinite;
 }
 
+@keyframes trollEyeBlink {
+  0%, 44%, 48%, 92%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 94% {
+    transform: scaleY(0.1);
+  }
+}
+
+.animate-troll-blink {
+  animation: trollEyeBlink 4.8s ease-in-out infinite;
+}
+
 /* Minimal custom range slider styling */
 input[type='range'].st-slider {
   -webkit-appearance: none;
@@ -182,7 +195,8 @@ input[type='range'].st-slider-blue::-webkit-slider-thumb {
   .animate-scarf-wave,
   .animate-lantern-pulse,
   .animate-float-slow,
-  .animate-rotate-phone {
+  .animate-rotate-phone,
+  .animate-troll-blink {
     animation: none;
   }
 }

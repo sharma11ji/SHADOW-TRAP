@@ -187,7 +187,10 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
 
   // Leaderboards state
   const [lbCategory, setLbCategory] = useState<LeaderboardCategory>('top_players');
+  const [lbScope, setLbScope] = useState<'global' | 'friends'>('global');
   const [lbPeriod, setLbPeriod] = useState('all');
+  const [lbTotalCount, setLbTotalCount] = useState(0);
+  const [lbMyRank, setLbMyRank] = useState<{ rank: number; entry: LeaderboardEntry } | null>(null);
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
   const [lbLoading, setLbLoading] = useState(false);
 
@@ -241,15 +244,19 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     if (!isOnline) return;
     setLbLoading(true);
     try {
-      const res = await onlineClient.fetchLeaderboard(lbCategory);
+      const res = await onlineClient.fetchLeaderboard(lbCategory, { scope: lbScope });
       setLbPeriod(res.periodKey);
       setLbEntries(res.entries);
+      setLbTotalCount(res.totalCount);
+      setLbMyRank(res.myRank);
     } catch {
       setLbEntries([]);
+      setLbTotalCount(0);
+      setLbMyRank(null);
     } finally {
       setLbLoading(false);
     }
-  }, [isOnline, lbCategory]);
+  }, [isOnline, lbCategory, lbScope]);
 
   const loadEvents = useCallback(async () => {
     if (!isOnline) return;
@@ -1148,12 +1155,13 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
         {/* TAB 3: LEADERBOARDS */}
         {tab === 'leaderboards' && (
           <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
               {(
                 [
                   { id: 'top_players', label: hi ? 'टॉप' : 'Top' },
                   { id: 'fastest_level', label: hi ? 'तेज़' : 'Fastest' },
                   { id: 'highest_survival', label: hi ? 'सर्वाइवल' : 'Survival' },
+                  { id: 'daily_challenge', label: hi ? 'दैनिक' : 'Daily' },
                   { id: 'best_pvp', label: 'PvP' },
                   { id: 'weekly', label: hi ? 'सप्ताह' : 'Weekly' },
                   { id: 'monthly', label: hi ? 'माह' : 'Monthly' },
@@ -1175,6 +1183,45 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
               ))}
             </div>
 
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center gap-1 bg-[#0E0F1A] border border-white/[0.08] rounded-[8px] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setLbScope('global')}
+                  className={`h-6 px-2.5 rounded-[6px] font-semibold cursor-pointer ${
+                    lbScope === 'global' ? 'bg-[#7C3AED] text-white' : 'text-[#94A3B8]'
+                  }`}
+                >
+                  {hi ? 'ग्लोबल' : 'Global'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLbScope('friends')}
+                  className={`h-6 px-2.5 rounded-[6px] font-semibold cursor-pointer ${
+                    lbScope === 'friends' ? 'bg-[#7C3AED] text-white' : 'text-[#94A3B8]'
+                  }`}
+                >
+                  {hi ? 'दोस्त' : 'Friends'}
+                </button>
+              </div>
+              <span className="text-[#94A3B8] tabular-nums">
+                {hi ? `शीर्ष 100 · कुल ${lbTotalCount}` : `Top 100 · ${lbTotalCount} ranked`}
+                {lbPeriod !== 'all' ? ` · ${lbPeriod}` : ''}
+              </span>
+            </div>
+
+            {lbMyRank && (
+              <div className="px-2.5 py-1.5 rounded-[8px] bg-[#1D1C31] border border-[#7C3AED]/60 flex items-center justify-between gap-2 text-[12px]">
+                <span className="text-[#CBD5E1] font-semibold">
+                  {hi ? 'आपकी रैंक' : 'Your Rank'}:{' '}
+                  <strong className="text-[#A78BFA] tabular-nums">#{lbMyRank.rank}</strong>
+                </span>
+                <span className="font-semibold text-[#38BDF8] tabular-nums">
+                  {lbMyRank.entry.displayValue}
+                </span>
+              </div>
+            )}
+
             <div className={`${UI.card} overflow-hidden`}>
               {lbLoading ? (
                 <div className="py-6 text-center text-[13px] text-[#94A3B8]">
@@ -1184,32 +1231,40 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                 <div className="py-6 px-4 text-center">
                   <Trophy className="w-6 h-6 text-[#A78BFA]/70 mx-auto mb-1" />
                   <div className="text-[13px] font-semibold text-[#F8FAFC]">
-                    {hi ? 'कोई रिकॉर्ड नहीं' : `No Verified Records (${lbPeriod})`}
+                    {lbScope === 'friends' && !account
+                      ? hi
+                        ? 'दोस्तों की रैंक देखने के लिए साइन इन करें'
+                        : 'Sign in to view friends rankings'
+                      : hi
+                        ? 'कोई रिकॉर्ड नहीं'
+                        : `No Verified Records (${lbPeriod})`}
                   </div>
                 </div>
               ) : (
-                <table className="w-full text-[12px] text-left">
-                  <thead className="bg-[#0D0E18] text-[#94A3B8] border-b border-white/[0.08]">
-                    <tr>
-                      <th className="px-2.5 py-1.5 w-10">#</th>
-                      <th className="px-2.5 py-1.5">{hi ? 'खिलाड़ी' : 'Player'}</th>
-                      <th className="px-2.5 py-1.5">{hi ? 'परिणाम' : 'Result'}</th>
-                      <th className="px-2.5 py-1.5 text-right hidden sm:table-cell">{hi ? 'तिथि' : 'Date'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.05]">
-                    {lbEntries.map((entry, idx) => (
-                      <tr key={entry.id} className={entry.uid === account?.uid ? 'bg-[#1D1C31]' : ''}>
-                        <td className="px-2.5 py-1.5 font-bold text-[#A78BFA] tabular-nums">#{idx + 1}</td>
-                        <td className="px-2.5 py-1.5 font-semibold text-[#F8FAFC] truncate">{entry.username}</td>
-                        <td className="px-2.5 py-1.5 font-semibold text-[#38BDF8] tabular-nums">{entry.displayValue}</td>
-                        <td className="px-2.5 py-1.5 text-right text-[#94A3B8] hidden sm:table-cell tabular-nums">
-                          {new Date(entry.verifiedAt).toLocaleDateString()}
-                        </td>
+                <div className="max-h-[300px] overflow-y-auto">
+                  <table className="w-full text-[12px] text-left">
+                    <thead className="bg-[#0D0E18] text-[#94A3B8] border-b border-white/[0.08] sticky top-0">
+                      <tr>
+                        <th className="px-2.5 py-1.5 w-10">#</th>
+                        <th className="px-2.5 py-1.5">{hi ? 'खिलाड़ी' : 'Player'}</th>
+                        <th className="px-2.5 py-1.5">{hi ? 'परिणाम' : 'Result'}</th>
+                        <th className="px-2.5 py-1.5 text-right hidden sm:table-cell">{hi ? 'तिथि' : 'Date'}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.05]">
+                      {lbEntries.map((entry, idx) => (
+                        <tr key={entry.id} className={entry.uid === account?.uid ? 'bg-[#1D1C31]' : ''}>
+                          <td className="px-2.5 py-1.5 font-bold text-[#A78BFA] tabular-nums">#{idx + 1}</td>
+                          <td className="px-2.5 py-1.5 font-semibold text-[#F8FAFC] truncate">{entry.username}</td>
+                          <td className="px-2.5 py-1.5 font-semibold text-[#38BDF8] tabular-nums">{entry.displayValue}</td>
+                          <td className="px-2.5 py-1.5 text-right text-[#94A3B8] hidden sm:table-cell tabular-nums">
+                            {new Date(entry.verifiedAt).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </div>
@@ -1363,6 +1418,13 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                       </button>
                     )}
                   </div>
+
+                  {save.lastSavedAt && (
+                    <div className="text-[11px] text-[#94A3B8] tabular-nums">
+                      {hi ? 'अंतिम सेव' : 'Last saved'}:{' '}
+                      {new Date(save.lastSavedAt).toLocaleString()}
+                    </div>
+                  )}
 
                   {cloudSyncMessage && (
                     <div className="px-2 py-1 rounded-[6px] bg-[#0D0E18] border border-white/[0.08] text-[12px] text-[#38BDF8]">

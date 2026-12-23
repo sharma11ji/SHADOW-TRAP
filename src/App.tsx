@@ -16,7 +16,7 @@ import type { OpenWorldCanvasHandle } from './components/OpenWorldCanvas';
 import { MinimalTitleLogoSvg } from './components/GameIcons';
 import { LoginScreen } from './components/LoginScreen';
 import { RotateDeviceOverlay } from './components/RotateDeviceOverlay';
-import { TitleScreen } from './components/TitleScreen';
+import { TitleScreen, type HomeGameId } from './components/TitleScreen';
 
 const AchievementsModal = lazy(() =>
   import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal })),
@@ -54,6 +54,9 @@ const OnlineHubModal = lazy(() =>
 const ProfileModal = lazy(() =>
   import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal })),
 );
+const ReplayViewerModal = lazy(() =>
+  import('./components/ReplayViewerModal').then((m) => ({ default: m.ReplayViewerModal })),
+);
 const SaveProgressModal = lazy(() =>
   import('./components/SaveProgressModal').then((m) => ({ default: m.SaveProgressModal })),
 );
@@ -84,6 +87,20 @@ const StoryEndingModal = lazy(() =>
 const WorldMapModal = lazy(() =>
   import('./components/WorldMapModal').then((m) => ({ default: m.WorldMapModal })),
 );
+const TrollModeShell = lazy(() =>
+  import('./components/troll/TrollModeShell').then((m) => ({ default: m.TrollModeShell })),
+);
+const RealtyRushShell = lazy(() =>
+  import('./components/realty/RealtyRushShell').then((m) => ({ default: m.RealtyRushShell })),
+);
+import type { RealtyRushSaveState } from './game/realty/types';
+import {
+  createDefaultTrollSave,
+  getContinueTrollLevel,
+  recordTrollDeath,
+  recordTrollLevelClear,
+} from './game/troll/progression';
+import type { TrollTouchSettings } from './game/troll/types';
 import { soundEngine } from './game/audio';
 import { createDefaultOpenWorldSave } from './game/openWorldSystems';
 import type { EndingId, NpcDef, OpenWorldHudSnapshot } from './game/openWorldTypes';
@@ -136,6 +153,7 @@ import type {
   DailyChallengeDef,
   GameMode,
   GamePhase,
+  GhostReplayData,
   HudSnapshot,
   LevelDef,
   RunSnapshot,
@@ -374,6 +392,11 @@ export default function App() {
   const [onlineHubTab, setOnlineHubTab] = useState<OnlineHubTab>('rooms');
   const [showLevelEditor, setShowLevelEditor] = useState(false);
   const [showCommunityModal, setShowCommunityModal] = useState(false);
+  const [showReplayModal, setShowReplayModal] = useState(false);
+  const [overrideGhostReplay, setOverrideGhostReplay] = useState<{
+    replay: GhostReplayData;
+    label: string;
+  } | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [showPWAInstallGuide, setShowPWAInstallGuide] = useState(false);
   const [appUpdateSnapshot, setAppUpdateSnapshot] = useState<AppUpdateSnapshot>(() =>
@@ -404,6 +427,19 @@ export default function App() {
   const [activeNpc, setActiveNpc] = useState<NpcDef | null>(null);
   const [activeEndingId, setActiveEndingId] = useState<EndingId | null>(null);
   const openWorldHandleRef = useRef<OpenWorldCanvasHandle | null>(null);
+
+  // Two-page home switcher + Troll Mode (Level Devil style offline notebook platformer)
+  const [selectedHomeGame, setSelectedHomeGame] = useState<HomeGameId>(() =>
+    loadSaveData().lastSelectedHomeGame === 'troll' ? 'troll' : 'shadow',
+  );
+  const [trollModeActive, setTrollModeActive] = useState(false);
+  const [trollLaunchConfig, setTrollLaunchConfig] = useState<{
+    screen: 'home' | 'select' | 'play';
+    levelIndex?: number;
+  }>({ screen: 'home', levelIndex: 0 });
+  const trollBackRef = useRef<(() => boolean) | null>(null);
+  const [realtyRushActive, setRealtyRushActive] = useState(false);
+  const realtyBackRef = useRef<(() => void) | null>(null);
 
   // SHADOW TRAP 4.0 Online, Cloud Save, Custom Level & Multiplayer State
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -478,8 +514,18 @@ export default function App() {
     if (!save.ghostReplayEnabled) return null;
     if (gameMode === 'survival' || gameMode === 'endless_survival') return null;
     if (activeDailyChallenge?.isFeaturedDaily) return null;
+    if (overrideGhostReplay && overrideGhostReplay.replay.levelNumber === levelNumber) {
+      return overrideGhostReplay.replay;
+    }
     return save.ghostReplays[levelNumber] ?? null;
-  }, [save.ghostReplayEnabled, save.ghostReplays, gameMode, levelNumber, activeDailyChallenge]);
+  }, [
+    save.ghostReplayEnabled,
+    save.ghostReplays,
+    gameMode,
+    levelNumber,
+    activeDailyChallenge,
+    overrideGhostReplay,
+  ]);
 
   const simConfig: SimulationConfig = useMemo(
     () => ({
@@ -491,6 +537,7 @@ export default function App() {
       upgrades: save.upgrades,
       skillTree: save.skillTree,
       reducedShake: save.reducedShake,
+      reducedEffects: Boolean(save.reducedEffects),
       graphicsQuality: save.graphicsQuality,
       particleDensity: save.particleDensity ?? 'high',
       gameMode,
@@ -509,6 +556,7 @@ export default function App() {
       save.upgrades,
       save.skillTree,
       save.reducedShake,
+      save.reducedEffects,
       save.graphicsQuality,
       save.particleDensity,
       save.ngPlusActive,
@@ -527,6 +575,7 @@ export default function App() {
       save.musicEnabled,
       save.sfxVolume,
       save.musicVolume,
+      save.weatherAudioEnabled !== false,
     );
     persistSaveData(save);
   }, [save]);
@@ -625,6 +674,8 @@ export default function App() {
 
   // Android Back Navigation support: close active overlay or pause gameplay instead of closing PWA
   const hasBackTarget =
+    trollModeActive ||
+    realtyRushActive ||
     showPWAInstallGuide ||
     showSettingsModal ||
     showSaveModal ||
@@ -646,6 +697,14 @@ export default function App() {
     phase === 'paused';
 
   useAndroidBackNavigation(hasBackTarget, () => {
+    if (realtyRushActive) {
+      realtyBackRef.current?.();
+      return;
+    }
+    if (trollModeActive) {
+      trollBackRef.current?.();
+      return;
+    }
     if (showPWAInstallGuide) {
       setShowPWAInstallGuide(false);
       return;
@@ -836,6 +895,7 @@ export default function App() {
     setShowOnlineHub(false);
     setShowLevelEditor(false);
     setShowCommunityModal(false);
+    setShowReplayModal(false);
   }, []);
 
   // Launch an active multiplayer match into GameCanvas
@@ -1253,6 +1313,17 @@ export default function App() {
         );
         saveRef.current = dailyRes.nextSave;
         setSave(dailyRes.nextSave);
+        if (onlineClient.isAuthenticated()) {
+          void onlineClient
+            .submitLeaderboardResult({
+              category: 'daily_challenge',
+              dateKey: activeDailyChallenge.dateKey,
+              clearTimeSec: snapshot.clearTime,
+              runDurationSec: snapshot.clearTime,
+              submissionKey: `${activeDailyChallenge.dateKey}_${runNonce}`,
+            })
+            .catch(() => {});
+        }
         setRunSnapshot({
           ...snapshot,
           dailyChallengeId: activeDailyChallenge.id,
@@ -1374,6 +1445,15 @@ export default function App() {
             if (snapshot.bossDefeatedName) {
               void onlineClient.reportGlobalEventProgress('boss_event', 150).catch(() => {});
             }
+            if (isNewBest && statsDelta.ghostSamples && statsDelta.ghostSamples.length >= 4) {
+              void onlineClient
+                .submitCloudGhost({
+                  levelNumber: snapshot.levelNumber,
+                  clearTimeSec: snapshot.clearTime,
+                  samples: statsDelta.ghostSamples,
+                })
+                .catch(() => {});
+            }
           }
 
           return next;
@@ -1494,6 +1574,109 @@ export default function App() {
     setSave((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleSelectHomeGame = useCallback((game: HomeGameId) => {
+    setSelectedHomeGame(game);
+    const prev = saveRef.current;
+    if (prev.lastSelectedHomeGame === game) return;
+    const nextSave: SaveData = {
+      ...prev,
+      lastSelectedHomeGame: game,
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+  }, []);
+
+  const handleOpenTrollMode = useCallback(
+    (screen: 'home' | 'select' | 'play' = 'home', levelIndex?: number) => {
+      soundEngine.unlock();
+      setShowModesDrawer(false);
+      setShowModesModal(false);
+      setSelectedHomeGame('troll');
+      const prev = saveRef.current;
+      if (prev.lastSelectedHomeGame !== 'troll') {
+        const nextSave: SaveData = {
+          ...prev,
+          lastSelectedHomeGame: 'troll',
+          lastSavedAt: new Date().toISOString(),
+        };
+        saveRef.current = nextSave;
+        setSave(nextSave);
+      }
+      setTrollLaunchConfig({ screen, levelIndex });
+      setPhase('title');
+      setTrollModeActive(true);
+    },
+    [],
+  );
+
+  const handleOpenRealtyRush = useCallback(() => {
+    soundEngine.unlock();
+    setShowModesDrawer(false);
+    setShowModesModal(false);
+    setPhase('title');
+    setRealtyRushActive(true);
+  }, []);
+
+  const handleUpdateRealtySave = useCallback((nextRealty: RealtyRushSaveState) => {
+    const prev = saveRef.current;
+    const nextSave: SaveData = {
+      ...prev,
+      realtyRush: nextRealty,
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+  }, []);
+
+  const handleUpdateTrollTouchSettings = useCallback((touchSettings: TrollTouchSettings) => {
+    const prev = saveRef.current;
+    const nextSave: SaveData = {
+      ...prev,
+      trollMode: {
+        ...(prev.trollMode ?? createDefaultTrollSave()),
+        touchSettings,
+      },
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+  }, []);
+
+  const handleTrollDeath = useCallback(() => {
+    const prev = saveRef.current;
+    const nextSave: SaveData = {
+      ...prev,
+      trollMode: recordTrollDeath(prev.trollMode),
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+  }, []);
+
+  const handleTrollClear = useCallback(
+    (levelNumber: number, elapsedSec: number, levelDeaths: number) => {
+      const prev = saveRef.current;
+      const res = recordTrollLevelClear(prev.trollMode, levelNumber, elapsedSec, levelDeaths);
+      const nextSave: SaveData = {
+        ...prev,
+        totalCoins: prev.totalCoins + res.coinsAwarded,
+        trollMode: res.nextTrollSave,
+        lastSavedAt: new Date().toISOString(),
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      return {
+        coinsAwarded: res.coinsAwarded,
+        starsEarned: res.starsEarned,
+        isNewBestTime: res.isNewBestTime,
+        isNewBestDeaths: res.isNewBestDeaths,
+        firstClear: res.firstClear,
+      };
+    },
+    [],
+  );
+
   const handleUnlockOrEquipAbility = useCallback((abilityId: AbilityId) => {
     soundEngine.unlock();
     setSave((prev) => {
@@ -1545,6 +1728,24 @@ export default function App() {
       const res = claimAchievementReward(prev, achievementId);
       if (res.claimed) soundEngine.playEvents([{ type: 'victory' }]);
       return res.nextSave;
+    });
+  }, []);
+
+  const handleClaimAllAchievements = useCallback(() => {
+    soundEngine.unlock();
+    setSave((prev) => {
+      let current = prev;
+      let anyClaimed = false;
+      for (const achId of prev.unlockedAchievements) {
+        if (current.claimedAchievements.includes(achId)) continue;
+        const res = claimAchievementReward(current, achId);
+        if (res.claimed) {
+          current = res.nextSave;
+          anyClaimed = true;
+        }
+      }
+      if (anyClaimed) soundEngine.playEvents([{ type: 'victory' }]);
+      return current;
     });
   }, []);
 
@@ -2056,8 +2257,43 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* SHADOW TRAP: Troll Mode (offline graph-paper trap platformer) */}
+      {trollModeActive && (
+        <Suspense fallback={<div className="fixed inset-0 bg-[#14203a]" />}>
+          <TrollModeShell
+            save={save}
+            initialScreen={trollLaunchConfig.screen}
+            initialLevelIndex={trollLaunchConfig.levelIndex}
+            backHandlerRef={trollBackRef}
+            onToggleMute={handleToggleSound}
+            onUpdateTouchSettings={handleUpdateTrollTouchSettings}
+            onRecordDeath={handleTrollDeath}
+            onRecordClear={handleTrollClear}
+            onExit={() => {
+              setTrollModeActive(false);
+              setSelectedHomeGame('troll');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Realty Rush (real estate tycoon with Firebase cloud sync) */}
+      {realtyRushActive && (
+        <Suspense fallback={<div className="fixed inset-0 bg-[#f3f4f1]" />}>
+          <RealtyRushShell
+            realtySave={save.realtyRush}
+            soundEnabled={save.soundEnabled}
+            sfxVolume={save.sfxVolume}
+            cloudSynced={Boolean(authSession.user && isOnline)}
+            backHandlerRef={realtyBackRef}
+            onUpdateRealtySave={handleUpdateRealtySave}
+            onExit={() => setRealtyRushActive(false)}
+          />
+        </Suspense>
+      )}
+
       {/* Campaign / PvP / Raid / Modes Game Canvas (mounted when active / paused / end modal) */}
-      {!openWorldActive && phase !== 'title' && (
+      {!realtyRushActive && !trollModeActive && !openWorldActive && phase !== 'title' && (
         <Suspense fallback={<div className="fixed inset-0 bg-[#09090F]" />}>
           <GameCanvas
             levelNumber={levelNumber}
@@ -2079,13 +2315,21 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Cinematic Minimalist Main Menu */}
-      {!openWorldActive && phase === 'title' && (
+      {/* Two-Page Game Switcher Home Screen */}
+      {!realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && (
         <TitleScreen
           save={save}
+          selectedGame={selectedHomeGame}
+          switcherEnabled={!anyOverlayModalOpen && !showModesDrawer && !showPWAInstallGuide}
+          onSelectGame={handleSelectHomeGame}
           onPlay={() => setShowLevelsModal(true)}
           onContinue={handleStartFromTitle}
           onOpenModes={() => setShowModesDrawer(true)}
+          onTrollPlay={() => handleOpenTrollMode('play', 0)}
+          onTrollResume={() =>
+            handleOpenTrollMode('play', getContinueTrollLevel(save.trollMode) - 1)
+          }
+          onTrollLevels={() => handleOpenTrollMode('select')}
           onOpenSettings={() => setShowSettingsModal(true)}
           onOpenProfile={() => setShowProfileModal(true)}
           onOpenShop={() => setShowShopModal(true)}
@@ -2093,7 +2337,7 @@ export default function App() {
       )}
 
       {/* Compact Modes Drawer (keeps Title Screen clutter-free while preserving every mode) */}
-      {!openWorldActive && phase === 'title' && showModesDrawer && (
+      {!realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && showModesDrawer && (
         <ModesDrawer
           language={save.language}
           endlessBestScore={save.endlessBestScore ?? 0}
@@ -2101,6 +2345,8 @@ export default function App() {
             setShowModesDrawer(false);
             handleEnterOpenWorld();
           }}
+          onOpenTroll={() => handleOpenTrollMode('home')}
+          onOpenRealty={handleOpenRealtyRush}
           onOpenDaily={() => {
             setShowModesDrawer(false);
             setShowDailyModal(true);
@@ -2182,6 +2428,9 @@ export default function App() {
           touchControlStyle={save.touchControlStyle ?? 'buttons'}
           touchControlOpacity={save.touchControlOpacity ?? 0.9}
           touchControlMargin={save.touchControlMargin ?? 'normal'}
+          customTouchLayout={save.customTouchLayout}
+          touchJoystickSensitivity={save.touchJoystickSensitivity ?? 1}
+          hapticsEnabled={save.hapticsEnabled !== false}
           isMultiplayer={Boolean(multiplayerRoom)}
           touchBridgeRef={touchBridgeRef}
           onPause={handlePauseToggle}
@@ -2378,6 +2627,12 @@ export default function App() {
           onToggleGhostReplay={() =>
             handleUpdateSettings({ ghostReplayEnabled: !save.ghostReplayEnabled })
           }
+          onOpenReplays={() => {
+            setShowModesModal(false);
+            setShowReplayModal(true);
+          }}
+          onOpenTroll={() => handleOpenTrollMode('home')}
+          onOpenRealty={handleOpenRealtyRush}
           onClose={() => setShowModesModal(false)}
         />
       )}
@@ -2411,6 +2666,7 @@ export default function App() {
       {showDailyModal && (
         <DailyChallengeModal
           save={save}
+          isOnline={isOnline}
           onPlayChallenge={handlePlayDailyChallenge}
           onClose={() => setShowDailyModal(false)}
         />
@@ -2430,7 +2686,25 @@ export default function App() {
         <AchievementsModal
           save={save}
           onClaimAchievement={handleClaimAchievement}
+          onClaimAllAchievements={handleClaimAllAchievements}
           onClose={() => setShowAchievementsModal(false)}
+        />
+      )}
+
+      {/* Replay Viewer & Cloud Ghost Challenge Hub */}
+      {showReplayModal && (
+        <ReplayViewerModal
+          save={save}
+          isOnline={isOnline}
+          isAuthenticated={onlineClient.isAuthenticated()}
+          initialLevel={levelNumber}
+          onRaceGhost={(replay, label) => {
+            setOverrideGhostReplay({ replay, label });
+            handleUpdateSettings({ ghostReplayEnabled: true });
+            setShowReplayModal(false);
+            launchLevel(replay.levelNumber, { mode: 'time_attack', skipStory: true });
+          }}
+          onClose={() => setShowReplayModal(false)}
         />
       )}
 
@@ -2442,6 +2716,10 @@ export default function App() {
           onOpenSave={() => {
             setShowSettingsModal(false);
             setShowSaveModal(true);
+          }}
+          onOpenReplays={() => {
+            setShowSettingsModal(false);
+            setShowReplayModal(true);
           }}
           showInstallApp={pwaInstall.showInstallControl}
           isInstallPromptReady={pwaInstall.isInstallable}
@@ -2477,6 +2755,7 @@ export default function App() {
 
       {/* PWA Install Banner (shown only on Main Menu when browser fires beforeinstallprompt & not dismissed) */}
       {phase === 'title' &&
+        !trollModeActive &&
         !openWorldActive &&
         !showSettingsModal &&
         !showPWAInstallGuide &&

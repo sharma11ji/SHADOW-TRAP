@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Building2,
   Check,
   Clock,
   Crown,
@@ -7,14 +8,20 @@ import {
   Ghost,
   Lock,
   ShieldAlert,
+  Skull,
   Sparkles,
+  Star,
   Swords,
   Trophy,
 } from 'lucide-react';
 import { WORLDS } from '../game/constants';
 import { ALL_LEVEL_META } from '../game/levels';
+import { MILESTONES } from '../game/realty/data';
+import { formatINR } from '../game/realty/engine';
 import { SPECIAL_CHALLENGES } from '../game/specialChallenges';
 import { getSecretMissionProgress, isSecretBossUnlocked } from '../game/storage';
+import { TROLL_LEVELS, TROLL_TAGLINE } from '../game/troll/levels';
+import { getClearedTrollCount, getTotalTrollStars } from '../game/troll/progression';
 import type {
   SaveData,
   ShadowChallengeDef,
@@ -36,6 +43,9 @@ interface GameModesModalProps {
   onStartSecretBoss: () => void;
   onClaimSecretMission: (missionId: string) => void;
   onToggleGhostReplay: () => void;
+  onOpenReplays?: () => void;
+  onOpenTroll: () => void;
+  onOpenRealty: () => void;
   onClose: () => void;
 }
 
@@ -48,9 +58,17 @@ export const GameModesModal: React.FC<GameModesModalProps> = ({
   onStartSecretBoss,
   onClaimSecretMission,
   onToggleGhostReplay,
+  onOpenReplays,
+  onOpenTroll,
+  onOpenRealty,
   onClose,
 }) => {
   const hi = save.language === 'hi';
+  const trollStars = getTotalTrollStars(save.trollMode);
+  const trollCleared = getClearedTrollCount(save.trollMode);
+  const trollDeaths = save.trollMode?.totalDeaths ?? 0;
+  const realtyBest = save.realtyRush?.bestNetWorth ?? 0;
+  const realtyBadges = save.realtyRush?.unlockedMilestones.length ?? 0;
   const [activeTab, setActiveTab] = useState<ModesTab>('special_trials');
   const [survivalWorld, setSurvivalWorld] = useState<WorldId>('forest');
   const [taWorld, setTaWorld] = useState<WorldId>('forest');
@@ -117,6 +135,92 @@ export const GameModesModal: React.FC<GameModesModalProps> = ({
       {/* SPECIAL & BOSS TRAP TRIALS */}
       {activeTab === 'special_trials' && (
         <div className="flex flex-col gap-2.5">
+          {/* TROLL MODE ENTRY CARD */}
+          <div
+            data-testid="modes-troll-card"
+            className="rounded-[10px] border-[2px] border-[#1b2a49] p-3 flex flex-wrap items-center justify-between gap-2.5 text-[#1b2a49] shadow-[0_3px_0_#0f182c]"
+            style={{
+              backgroundColor: '#dde8ef',
+              backgroundImage:
+                'linear-gradient(to right, rgba(194,209,219,0.75) 1px, transparent 1px), linear-gradient(to bottom, rgba(194,209,219,0.75) 1px, transparent 1px)',
+              backgroundSize: '18px 18px',
+            }}
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-[9px] bg-[#e0245e] border-[2px] border-[#1b2a49] flex items-center justify-center shrink-0 text-[#f7fbfd]">
+                <Skull className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-display text-[15px] font-black text-[#1b2a49] leading-tight">
+                    {hi ? 'ट्रॉल मोड' : 'Troll Mode'}
+                  </h3>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#1b2a49] text-[#f6c000] text-[11px] font-bold tabular-nums">
+                    <Star className="w-3 h-3 fill-[#f6c000]" />
+                    {trollStars}/{TROLL_LEVELS.length * 3}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#e0245e] tabular-nums">
+                    {trollCleared}/{TROLL_LEVELS.length} · {trollDeaths} {hi ? 'मौतें' : 'deaths'}
+                  </span>
+                </div>
+                <p className="text-[12px] font-semibold text-[#1b2a49]/90 mt-0.5">
+                  {TROLL_TAGLINE}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="open-troll-mode-btn"
+              onClick={onOpenTroll}
+              className="h-9 px-3.5 rounded-[8px] bg-[#2bb673] hover:bg-[#24a165] border-[2px] border-[#1b2a49] shadow-[0_2px_0_#1b2a49] text-[#f7fbfd] font-bold text-[13px] cursor-pointer active:translate-y-[1px] active:shadow-none transition-all whitespace-nowrap shrink-0"
+            >
+              {trollCleared > 0 ? (hi ? 'जारी रखें' : 'Play') : hi ? 'खेलें' : 'Play'}
+            </button>
+          </div>
+
+          {/* REALTY RUSH ENTRY CARD */}
+          <div
+            data-testid="modes-realty-card"
+            className="rounded-[10px] border-[2px] border-[#0f766e] bg-[#f3f4f1] p-3 flex flex-wrap items-center justify-between gap-2.5 text-[#182026] shadow-[0_3px_0_#0b4f4a]"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-[9px] bg-[#0f766e] flex items-center justify-center shrink-0 text-white">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-display text-[15px] font-black text-[#182026] leading-tight">
+                    {hi ? 'रियल्टी रश' : 'Realty Rush'}
+                  </h3>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#182026] text-white text-[11px] font-bold tabular-nums">
+                    <Trophy className="w-3 h-3 text-[#f59e0b]" />
+                    {realtyBadges}/{MILESTONES.length}
+                  </span>
+                  {realtyBest > 0 && (
+                    <span className="text-[11px] font-bold text-[#0f766e] tabular-nums">
+                      Best {formatINR(realtyBest, true)}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12px] font-semibold text-[#52606d] mt-0.5">
+                  {hi
+                    ? 'प्लॉट पर निर्माण करें, किरायेदार चुनें और प्रॉपर्टी साम्राज्य बनाएँ।'
+                    : 'Develop plots, pick tenants with deposits & build a ₹10 Cr empire.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="open-realty-rush-btn"
+              onClick={onOpenRealty}
+              className="h-9 px-3.5 rounded-[8px] bg-[#0f766e] hover:bg-[#0d655e] text-white font-bold text-[13px] cursor-pointer active:translate-y-[1px] transition-all whitespace-nowrap shrink-0"
+            >
+              {save.realtyRush?.activeRun && !save.realtyRush.activeRun.ended
+                ? hi ? 'जारी रखें' : 'Resume'
+                : hi ? 'खेलें' : 'Play'}
+            </button>
+          </div>
+
           <div>
             <div className="flex items-center justify-between mb-1.5 px-0.5">
               <h3 className="text-[12px] font-bold uppercase tracking-wider text-[#A78BFA]">
@@ -292,19 +396,30 @@ export const GameModesModal: React.FC<GameModesModalProps> = ({
                 {hi ? 'अपने घोस्ट रीप्ले के साथ दौड़ें' : 'Race your recorded Best-Time Ghost Replay'}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onToggleGhostReplay}
-              className={save.ghostReplayEnabled ? UI.btnAccentBlueXs : UI.btnSecondarySm}
-            >
-              {save.ghostReplayEnabled
-                ? hi
-                  ? 'घोस्ट: चालू'
-                  : 'Ghost: ON'
-                : hi
-                  ? 'घोस्ट: बंद'
-                  : 'Ghost: OFF'}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenReplays && (
+                <button
+                  type="button"
+                  onClick={onOpenReplays}
+                  className={UI.btnSecondarySm}
+                >
+                  {hi ? 'रिप्ले' : 'Replays'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onToggleGhostReplay}
+                className={save.ghostReplayEnabled ? UI.btnAccentBlueXs : UI.btnSecondarySm}
+              >
+                {save.ghostReplayEnabled
+                  ? hi
+                    ? 'घोस्ट: चालू'
+                    : 'Ghost: ON'
+                  : hi
+                    ? 'घोस्ट: बंद'
+                    : 'Ghost: OFF'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-5 gap-1.5">

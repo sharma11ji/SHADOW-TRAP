@@ -1,5 +1,7 @@
 import { createDefaultOpenWorldSave, mergeOpenWorldSave } from './openWorldSystems';
+import { mergeRealtySave } from './realty/progression';
 import { sanitizeSaveData } from './storage';
+import { getClearedTrollCount, getTotalTrollStars, mergeTrollSave } from './troll/progression';
 import type { LevelProgress, SaveData, SkillTreeLevels, UpgradeLevels, WeaponId } from './types';
 
 export type CloudSyncDecision = 'in_sync' | 'push_local' | 'pull_cloud' | 'conflict';
@@ -15,6 +17,10 @@ export interface SaveProgressFingerprint {
   bossesDefeated: number;
   ownedWeapons: number;
   openWorldScore: number;
+  trollClearedCount: number;
+  trollStars: number;
+  realtyMilestones: number;
+  realtyBestCr: number;
 }
 
 export function fingerprintSave(save: SaveData): SaveProgressFingerprint {
@@ -39,6 +45,10 @@ export function fingerprintSave(save: SaveData): SaveProgressFingerprint {
     bossesDefeated: save.bossesDefeated.length,
     ownedWeapons: save.ownedWeapons.length,
     openWorldScore,
+    trollClearedCount: save.trollMode ? getClearedTrollCount(save.trollMode) : 0,
+    trollStars: save.trollMode ? getTotalTrollStars(save.trollMode) : 0,
+    realtyMilestones: save.realtyRush?.unlockedMilestones.length ?? 0,
+    realtyBestCr: Math.floor((save.realtyRush?.bestNetWorth ?? 0) / 1000000),
   };
 }
 
@@ -51,7 +61,11 @@ function progressScore(fp: SaveProgressFingerprint): number {
     fp.ownedWeapons * 90 +
     fp.totalGems * 15 +
     Math.min(fp.totalCoins, 10000) +
-    fp.openWorldScore
+    fp.openWorldScore +
+    fp.trollClearedCount * 80 +
+    fp.trollStars * 30 +
+    fp.realtyMilestones * 60 +
+    Math.min(fp.realtyBestCr, 200)
   );
 }
 
@@ -221,6 +235,8 @@ export function mergeSaveData(localSave: SaveData, cloudSave: SaveData): SaveDat
       localSave.openWorld ?? createDefaultOpenWorldSave(),
       cloudSave.openWorld ?? createDefaultOpenWorldSave(),
     ),
+    trollMode: mergeTrollSave(localSave.trollMode, cloudSave.trollMode),
+    realtyRush: mergeRealtySave(localSave.realtyRush, cloudSave.realtyRush),
     ngPlusUnlocked: Boolean(localSave.ngPlusUnlocked || cloudSave.ngPlusUnlocked),
     ngPlusActive: Boolean(localSave.ngPlusActive),
     ngPlusCycle: Math.max(localSave.ngPlusCycle ?? 0, cloudSave.ngPlusCycle ?? 0),

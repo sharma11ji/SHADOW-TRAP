@@ -1,7 +1,11 @@
 import type {
   ChatMessage,
+  CloudGhostRecord,
+  CloudGhostSample,
+  CloudGhostSummary,
   CommunityLevelRecord,
   CustomLevelEditorData,
+  DailyServerInfo,
   EmoteId,
   FriendRecord,
   FriendRequestRecord,
@@ -12,6 +16,7 @@ import type {
   MultiplayerMode,
   MultiplayerRoomState,
   MultiplayerRoomSummary,
+  MyLeaderboardRank,
   PlayerAccountProfile,
   PlayerAnimTag,
   PvpArenaId,
@@ -535,12 +540,20 @@ class OnlineClient {
     });
   }
 
-  async fetchLeaderboard(category: LeaderboardCategory): Promise<{
+  async fetchLeaderboard(
+    category: LeaderboardCategory,
+    opts?: { scope?: 'global' | 'friends'; dateKey?: string },
+  ): Promise<{
     category: LeaderboardCategory;
     periodKey: string;
     entries: LeaderboardEntry[];
+    totalCount: number;
+    myRank: MyLeaderboardRank | null;
   }> {
-    return this.apiFetch(`/api/leaderboards?category=${encodeURIComponent(category)}`);
+    const sp = new URLSearchParams({ category });
+    if (opts?.scope) sp.set('scope', opts.scope);
+    if (opts?.dateKey) sp.set('dateKey', opts.dateKey);
+    return this.apiFetch(`/api/leaderboards?${sp.toString()}`);
   }
 
   async submitLeaderboardResult(payload: {
@@ -552,9 +565,43 @@ class OnlineClient {
     xp?: number;
     playerLevel?: number;
     runDurationSec?: number;
+    dateKey?: string;
+    submissionKey?: string;
   }): Promise<void> {
     if (!this.sessionToken) return;
     await this.apiFetch('/api/leaderboards/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async fetchDailyServerInfo(): Promise<DailyServerInfo> {
+    return this.apiFetch('/api/daily');
+  }
+
+  async fetchGhostsForLevel(levelNumber: number): Promise<CloudGhostSummary[]> {
+    const res = await this.apiFetch<{ levelNumber: number; ghosts: CloudGhostSummary[] }>(
+      `/api/ghosts?levelNumber=${encodeURIComponent(String(levelNumber))}`,
+    );
+    return res.ghosts;
+  }
+
+  async fetchGhostById(ghostId: string): Promise<CloudGhostRecord> {
+    const res = await this.apiFetch<{ ghost: CloudGhostRecord }>(
+      `/api/ghosts/${encodeURIComponent(ghostId)}`,
+    );
+    return res.ghost;
+  }
+
+  async submitCloudGhost(payload: {
+    levelNumber: number;
+    clearTimeSec: number;
+    samples: CloudGhostSample[];
+  }): Promise<{ ok: boolean; id: string; keptPreviousBest?: boolean }> {
+    if (!this.sessionToken) {
+      throw new Error('Authentication required');
+    }
+    return this.apiFetch('/api/ghosts/submit', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

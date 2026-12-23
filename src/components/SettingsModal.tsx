@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
 import {
+  CloudRain,
   Download,
+  Film,
   Gamepad2,
+  Ghost,
   Globe,
   Monitor,
+  Move,
   Music,
+  RotateCcw,
   Save,
   Sparkles,
   Volume2,
   VolumeX,
+  ZapOff,
 } from 'lucide-react';
 import type {
   GraphicsQuality,
@@ -19,7 +25,11 @@ import type {
   TouchControlsMode,
   TouchControlStyle,
 } from '../game/types';
+import { createDefaultTrollSave } from '../game/troll/progression';
 import { ModalShell, type ModalTabItem } from './ModalShell';
+import { TouchControlCustomizer } from './TouchControlCustomizer';
+import { TrollTouchCustomizer } from './troll/TrollTouchCustomizer';
+import { triggerHaptic } from '../services/haptics';
 import { UI } from './uiTokens';
 
 type SettingsTab = 'audio' | 'graphics' | 'language' | 'controls' | 'account';
@@ -28,6 +38,7 @@ interface SettingsModalProps {
   save: SaveData;
   onUpdateSettings: (patch: Partial<SaveData>) => void;
   onOpenSave: () => void;
+  onOpenReplays?: () => void;
   showInstallApp?: boolean;
   isInstallPromptReady?: boolean;
   onInstallApp?: () => void;
@@ -38,6 +49,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   save,
   onUpdateSettings,
   onOpenSave,
+  onOpenReplays,
   showInstallApp = false,
   isInstallPromptReady = false,
   onInstallApp,
@@ -45,9 +57,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const hi = save.language === 'hi';
   const [activeTab, setActiveTab] = useState<SettingsTab>('audio');
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [trollCustomizerOpen, setTrollCustomizerOpen] = useState(false);
   const controlStyle: TouchControlStyle = save.touchControlStyle ?? 'buttons';
   const controlOpacity = save.touchControlOpacity ?? 0.9;
   const controlMargin: TouchControlMargin = save.touchControlMargin ?? 'normal';
+  const joystickSensitivity = save.touchJoystickSensitivity ?? 1.0;
+  const hapticsEnabled = save.hapticsEnabled !== false;
+  const customLayoutCount = save.customTouchLayout
+    ? Object.keys(save.customTouchLayout).length
+    : 0;
   const particleDensity: ParticleDensity = save.particleDensity ?? 'high';
 
   const qualityOptions: Array<{ value: GraphicsQuality; label: string; labelHi: string }> = [
@@ -79,9 +98,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   ];
 
   const marginOptions: Array<{ value: TouchControlMargin; label: string; labelHi: string }> = [
-    { value: 'compact', label: 'Compact', labelHi: 'कम' },
+    { value: 'compact', label: 'Tight', labelHi: 'कम' },
     { value: 'normal', label: 'Normal', labelHi: 'सामान्य' },
     { value: 'wide', label: 'Wide', labelHi: 'अधिक' },
+  ];
+
+  const sizePresets: Array<{ id: string; label: string; labelHi: string; value: number }> = [
+    { id: 'sm', label: 'Small', labelHi: 'छोटा', value: 0.85 },
+    { id: 'md', label: 'Med', labelHi: 'मध्यम', value: 1.0 },
+    { id: 'lg', label: 'Large', labelHi: 'बड़ा', value: 1.15 },
   ];
 
   const tabs: ModalTabItem[] = [
@@ -93,6 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   ];
 
   return (
+    <>
     <ModalShell
       title={hi ? 'सेटिंग्स' : 'Settings'}
       ariaLabel={hi ? 'सेटिंग्स' : 'Settings'}
@@ -187,6 +213,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-full st-slider cursor-pointer"
             />
           </div>
+
+          <div className={`${UI.card} p-2.5 flex items-center justify-between gap-2`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F8FAFC]">
+              <CloudRain className="w-4 h-4 text-[#38BDF8]" />
+              <span>{hi ? 'मौसम ध्वनि (बारिश/गड़गड़ाहट)' : 'Weather Audio'}</span>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-weather-audio"
+              onClick={() =>
+                onUpdateSettings({ weatherAudioEnabled: save.weatherAudioEnabled === false })
+              }
+              className={save.weatherAudioEnabled !== false ? UI.btnPrimaryXs : UI.btnSecondarySm}
+            >
+              {save.weatherAudioEnabled !== false ? (hi ? 'चालू' : 'ON') : hi ? 'बंद' : 'OFF'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -221,9 +264,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <Sparkles className="w-4 h-4 text-[#A78BFA]" />
                 <span>{hi ? 'पार्टिकल घनत्व' : 'Particle Density'}</span>
               </div>
-              <span className="text-[12px] text-[#94A3B8]">
-                {hi ? 'प्रदर्शन' : 'Performance'}
-              </span>
             </div>
             <div
               className={`${UI.tabTrack} grid grid-cols-3`}
@@ -246,6 +286,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {hi ? opt.labelHi : opt.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className={`${UI.card} p-2.5 flex items-center justify-between gap-2`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F8FAFC]">
+              <ZapOff className="w-4 h-4 text-[#A78BFA]" />
+              <span>{hi ? 'कम चमक / फ़्लैश (Low FX)' : 'Reduced Effects & Flash'}</span>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-reduced-effects"
+              onClick={() => onUpdateSettings({ reducedEffects: !save.reducedEffects })}
+              className={save.reducedEffects ? UI.btnPrimaryXs : UI.btnSecondarySm}
+            >
+              {save.reducedEffects ? (hi ? 'चालू' : 'ON') : hi ? 'बंद' : 'OFF'}
+            </button>
+          </div>
+
+          <div className={`${UI.card} p-2.5 flex items-center justify-between gap-2`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F8FAFC]">
+              <Ghost className="w-4 h-4 text-[#38BDF8]" />
+              <span>{hi ? 'घोस्ट रनर ओवरले' : 'Ghost Overlay'}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {onOpenReplays && (
+                <button
+                  type="button"
+                  data-testid="open-replays-btn"
+                  onClick={onOpenReplays}
+                  className={UI.btnAccentBlueXs}
+                >
+                  <Film className="w-3.5 h-3.5" />
+                  <span>{hi ? 'रिप्ले' : 'Replays'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="toggle-ghost-overlay"
+                onClick={() =>
+                  onUpdateSettings({ ghostReplayEnabled: !save.ghostReplayEnabled })
+                }
+                className={save.ghostReplayEnabled ? UI.btnPrimaryXs : UI.btnSecondarySm}
+              >
+                {save.ghostReplayEnabled ? (hi ? 'चालू' : 'ON') : hi ? 'बंद' : 'OFF'}
+              </button>
             </div>
           </div>
         </div>
@@ -274,6 +359,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {activeTab === 'controls' && (
         <div className="flex flex-col gap-2">
+          <div
+            data-testid="touch-customizer-card"
+            className={`${UI.card} p-2 flex items-center justify-between gap-2`}
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              <div className="text-[13px] font-semibold text-[#F8FAFC] leading-tight">
+                {hi ? 'कस्टम बटन लेआउट' : 'Custom Layout'}
+              </div>
+              {customLayoutCount > 0 && (
+                <span className="text-[12px] font-medium tabular-nums text-[#38BDF8]">
+                  ({customLayoutCount})
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {customLayoutCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="settings-reset-touch-layout-btn"
+                  aria-label={hi ? 'कस्टम लेआउट रीसेट करें' : 'Reset custom layout'}
+                  onClick={() => onUpdateSettings({ customTouchLayout: undefined })}
+                  className={UI.btnSecondarySm}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{hi ? 'रीसेट' : 'Reset'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="open-touch-customizer-btn"
+                onClick={() => setCustomizerOpen(true)}
+                className={UI.btnPrimaryXs}
+              >
+                <Move className="w-3.5 h-3.5" />
+                <span>{hi ? 'कस्टमाइज़' : 'Customize'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            data-testid="troll-customizer-card"
+            className={`${UI.card} p-2 flex items-center justify-between gap-2`}
+          >
+            <div className="text-[13px] font-semibold text-[#F8FAFC] leading-tight min-w-0 truncate">
+              {hi ? 'ट्रॉल कंट्रोल' : 'Troll Controls'}
+            </div>
+            <button
+              type="button"
+              data-testid="open-troll-customizer-btn"
+              onClick={() => setTrollCustomizerOpen(true)}
+              className={UI.btnAccentBlueXs}
+            >
+              <Move className="w-3.5 h-3.5" />
+              <span>{hi ? 'कस्टमाइज़' : 'Customize'}</span>
+            </button>
+          </div>
+
           <div className={`${UI.card} p-2 flex items-center justify-between gap-2`}>
             <span className="text-[13px] font-medium text-[#F8FAFC] shrink-0">
               {hi ? 'टच कंट्रोल' : 'Touch UI'}
@@ -343,16 +485,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className={`${UI.card} p-2.5 flex flex-col gap-2.5`}>
-            <div className="flex items-center gap-2.5">
-              <label htmlFor="settings-scale-slider" className="text-[12px] text-[#CBD5E1] w-16 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-[#CBD5E1] shrink-0">
                 {hi ? 'आकार' : 'Size'}
+              </span>
+              <div className={`${UI.tabTrack} grid grid-cols-3 w-[200px]`} role="group" aria-label={hi ? 'आकार प्रीसेट' : 'Button size presets'}>
+                {sizePresets.map((p) => {
+                  const active = Math.abs(save.touchSensitivity - p.value) < 0.04;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      data-testid={`touch-size-preset-${p.id}`}
+                      aria-pressed={active}
+                      onClick={() => onUpdateSettings({ touchSensitivity: p.value })}
+                      className={
+                        active
+                          ? `${UI.tabActive} justify-center px-1`
+                          : `${UI.tabIdle} justify-center px-1`
+                      }
+                    >
+                      {hi ? p.labelHi : p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="settings-scale-slider" className="text-[12px] text-[#94A3B8] w-[72px] shrink-0">
+                {hi ? 'स्केल' : 'Scale'}
               </label>
               <input
                 id="settings-scale-slider"
                 type="range"
                 min={80}
                 max={120}
-                value={Math.min(120, Math.round(save.touchSensitivity * 100))}
+                value={Math.max(80, Math.min(120, Math.round(save.touchSensitivity * 100)))}
                 onChange={(e) =>
                   onUpdateSettings({ touchSensitivity: Number(e.target.value) / 100 })
                 }
@@ -364,13 +533,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5">
-              <label htmlFor="settings-opacity-slider" className="text-[12px] text-[#CBD5E1] w-16 shrink-0">
+              <label htmlFor="settings-sensitivity-slider" className="text-[12px] text-[#CBD5E1] w-[72px] shrink-0">
+                {hi ? 'सेंसिटिविटी' : 'Sensitivity'}
+              </label>
+              <input
+                id="settings-sensitivity-slider"
+                data-testid="settings-sensitivity-slider"
+                type="range"
+                min={50}
+                max={150}
+                value={Math.round(joystickSensitivity * 100)}
+                onChange={(e) =>
+                  onUpdateSettings({ touchJoystickSensitivity: Number(e.target.value) / 100 })
+                }
+                className="flex-1 st-slider st-slider-blue cursor-pointer"
+              />
+              <span className="text-[12px] font-semibold tabular-nums text-[#F8FAFC] w-10 text-right">
+                {Math.round(joystickSensitivity * 100)}%
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="settings-opacity-slider" className="text-[12px] text-[#CBD5E1] w-[72px] shrink-0">
                 {hi ? 'पारदर्शिता' : 'Opacity'}
               </label>
               <input
                 id="settings-opacity-slider"
                 type="range"
-                min={50}
+                min={45}
                 max={100}
                 value={Math.round(controlOpacity * 100)}
                 onChange={(e) =>
@@ -381,6 +571,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span className="text-[12px] font-semibold tabular-nums text-[#F8FAFC] w-10 text-right">
                 {Math.round(controlOpacity * 100)}%
               </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+              <span className="text-[13px] font-medium text-[#F8FAFC]">
+                {hi ? 'वाइब्रेशन' : 'Haptics'}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                data-testid="settings-haptics-toggle"
+                aria-checked={hapticsEnabled}
+                aria-label={hi ? 'वाइब्रेशन टॉगल करें' : 'Toggle haptics'}
+                onClick={() => {
+                  const next = !hapticsEnabled;
+                  onUpdateSettings({ hapticsEnabled: next });
+                  if (next) triggerHaptic(true, 'tap');
+                }}
+                className={`relative h-7 w-12 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
+                  hapticsEnabled ? 'bg-[#7C3AED]' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`block w-6 h-6 rounded-full bg-white shadow transition-transform duration-150 ${
+                    hapticsEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
             </div>
           </div>
         </div>
@@ -432,5 +649,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
       )}
     </ModalShell>
+    {customizerOpen && (
+      <TouchControlCustomizer
+        language={save.language}
+        styleMode={controlStyle}
+        scale={save.touchSensitivity}
+        opacity={controlOpacity}
+        margin={controlMargin}
+        initialLayout={save.customTouchLayout}
+        onSave={(nextLayout) => {
+          onUpdateSettings({ customTouchLayout: nextLayout });
+          setCustomizerOpen(false);
+        }}
+        onCancel={() => setCustomizerOpen(false)}
+      />
+    )}
+    {trollCustomizerOpen && (
+      <TrollTouchCustomizer
+        language={save.language}
+        initialSettings={save.trollMode?.touchSettings}
+        previewLevelIndex={0}
+        renderBackgroundPreview
+        onSave={(nextSettings) => {
+          const baseTroll = save.trollMode ?? createDefaultTrollSave();
+          onUpdateSettings({
+            trollMode: {
+              ...baseTroll,
+              touchSettings: nextSettings,
+            },
+          });
+          setTrollCustomizerOpen(false);
+        }}
+        onCancel={() => setTrollCustomizerOpen(false)}
+      />
+    )}
+    </>
   );
 };

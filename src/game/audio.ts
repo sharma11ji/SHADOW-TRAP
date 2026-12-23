@@ -49,6 +49,7 @@ export class SoundEngine {
   private musicEnabled = true;
   private sfxVolume = 0.85;
   private musicVolume = 0.65;
+  private weatherAudioEnabled = true;
   private musicPlaying = false;
   private isBossTrack = false;
   private combatIntensity = 0;
@@ -88,6 +89,7 @@ export class SoundEngine {
     musicEnabled: boolean,
     sfxVolume?: number,
     musicVolume?: number,
+    weatherAudioEnabled?: boolean,
   ): void {
     this.soundEnabled = soundEnabled;
     this.musicEnabled = musicEnabled;
@@ -96,6 +98,9 @@ export class SoundEngine {
     }
     if (typeof musicVolume === 'number') {
       this.musicVolume = Math.max(0, Math.min(1, musicVolume));
+    }
+    if (typeof weatherAudioEnabled === 'boolean') {
+      this.weatherAudioEnabled = weatherAudioEnabled;
     }
     if (!musicEnabled || this.musicVolume <= 0.01) {
       this.pauseMusic();
@@ -178,8 +183,9 @@ export class SoundEngine {
 
     const now = this.ctx.currentTime;
     const master = params.active && this.soundEnabled ? this.sfxVolume : 0;
-    const wTarget = Math.max(0.0001, Math.min(0.065, params.windForce * 0.048 * master));
-    const rTarget = Math.max(0.0001, Math.min(0.085, params.rainIntensity * 0.072 * master));
+    const weatherMaster = this.weatherAudioEnabled ? master : 0;
+    const wTarget = Math.max(0.0001, Math.min(0.065, params.windForce * 0.048 * weatherMaster));
+    const rTarget = Math.max(0.0001, Math.min(0.085, params.rainIntensity * 0.072 * weatherMaster));
     const aqTarget = Math.max(0.0001, Math.min(0.07, params.waterProximity * 0.058 * master));
 
     try {
@@ -566,6 +572,7 @@ export class SoundEngine {
           this.playTone(660, 1320, 0.22, 'sine', 0.12, 0.07);
           break;
         case 'thunder':
+          if (!this.weatherAudioEnabled) break;
           this.playTone(110, 42, 0.45, 'sawtooth', 0.09);
           this.playTone(74, 34, 0.55, 'sine', 0.1, 0.05);
           break;
@@ -785,6 +792,7 @@ export class SoundEngine {
           this.playTone(115 * jitter, 72, 0.04, 'triangle', 0.036 * (ev.intensity ?? 0.5));
           break;
         case 'thunder_clap':
+          if (!this.weatherAudioEnabled) break;
           this.playNoiseBurst(0.75, 'lowpass', 240, 0.7, 0.22);
           this.playTone(84, 32, 0.65, 'sine', 0.12, 0.04);
           break;

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Heart, Pause, Zap } from 'lucide-react';
 import type {
+  CustomTouchLayout,
   HudSnapshot,
   Language,
   TouchControlMargin,
@@ -17,6 +18,9 @@ interface HudOverlayProps {
   touchControlStyle: TouchControlStyle;
   touchControlOpacity: number;
   touchControlMargin: TouchControlMargin;
+  customTouchLayout?: CustomTouchLayout;
+  touchJoystickSensitivity?: number;
+  hapticsEnabled?: boolean;
   isMultiplayer?: boolean;
   touchBridgeRef: React.MutableRefObject<TouchInputBridge>;
   onPause: () => void;
@@ -30,6 +34,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   touchControlStyle,
   touchControlOpacity,
   touchControlMargin,
+  customTouchLayout,
+  touchJoystickSensitivity = 1,
+  hapticsEnabled = true,
   isMultiplayer = false,
   touchBridgeRef,
   onPause,
@@ -284,6 +291,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           scale={touchSensitivity}
           opacity={touchControlOpacity}
           margin={touchControlMargin}
+          customLayout={customTouchLayout}
+          joystickSensitivity={touchJoystickSensitivity}
+          hapticsEnabled={hapticsEnabled}
           dashEnabled={hud.canDash}
           dashCooldown={hud.dashCooldown}
           specialEnabled={hud.specialUnlocked || transformReady || hud.transformed}

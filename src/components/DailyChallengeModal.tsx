@@ -18,24 +18,30 @@ import {
   getTodayDateKey,
 } from '../game/daily';
 import { getLocalLeaderboard } from '../game/leaderboard';
+import type { DailyServerInfo } from '../game/onlineTypes';
 import type { DailyChallengeDef, SaveData } from '../game/types';
+import { onlineClient } from '../services/onlineClient';
 import { ModalShell } from './ModalShell';
 import { UI } from './uiTokens';
 
 interface DailyChallengeModalProps {
   save: SaveData;
+  isOnline?: boolean;
   onPlayChallenge: (challenge: DailyChallengeDef) => void;
   onClose: () => void;
 }
 
 export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
   save,
+  isOnline = false,
   onPlayChallenge,
   onClose,
 }) => {
   const hi = save.language === 'hi';
   const [dateKey, setDateKey] = useState<string>(() => getTodayDateKey());
   const [countdownMs, setCountdownMs] = useState<number>(() => getMsUntilNextDailyReset());
+  const [recordsTab, setRecordsTab] = useState<'local' | 'global'>('local');
+  const [serverInfo, setServerInfo] = useState<DailyServerInfo | null>(null);
 
   useEffect(() => {
     const tick = () => {
@@ -49,11 +55,32 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  const challenge = getFeaturedDailyChallenge(dateKey);
+  useEffect(() => {
+    if (!isOnline) {
+      setServerInfo(null);
+      return;
+    }
+    let active = true;
+    onlineClient
+      .fetchDailyServerInfo()
+      .then((info) => {
+        if (active) setServerInfo(info);
+      })
+      .catch(() => {
+        if (active) setServerInfo(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOnline, dateKey]);
+
+  const effectiveDateKey = serverInfo?.dateKey ?? dateKey;
+  const challenge = getFeaturedDailyChallenge(effectiveDateKey);
   const completed = save.completedDailyDates.includes(challenge.id);
   const bestTime =
-    save.dailyBestTimes?.[challenge.id] ?? save.dailyBestTimes?.[dateKey] ?? null;
+    save.dailyBestTimes?.[challenge.id] ?? save.dailyBestTimes?.[effectiveDateKey] ?? null;
   const localRecords = getLocalLeaderboard(save, 'daily_challenge', 4);
+  const globalRecords = serverInfo?.topEntries ?? [];
 
   const difficultyMeta =
     challenge.difficulty === 'extreme'
@@ -82,7 +109,7 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
           </span>
           <span data-testid="daily-countdown" className={`${UI.chip} text-[#38BDF8]`}>
             <Clock className="w-3.5 h-3.5" />
-            <span>{formatCountdownMs(countdownMs)}</span>
+            <span>{formatCountdownMs(countdownMs)} UTC</span>
           </span>
         </div>
       }
@@ -194,26 +221,74 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
           </div>
 
           <div className={`${UI.card} p-2 flex-1 flex flex-col gap-1.5 min-h-0`}>
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#F8FAFC]">
-              <Trophy className="w-3.5 h-3.5 text-[#38BDF8]" />
-              <span>{hi ? 'लोकल रिकॉर्ड' : 'Local Records'}</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#F8FAFC]">
+                <Trophy className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <span>{hi ? 'रिकॉर्ड' : 'Records'}</span>
+              </div>
+              <div className="flex items-center bg-[#0E0F1A] rounded-[6px] border border-white/[0.08] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setRecordsTab('local')}
+                  className={`px-2 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
+                    recordsTab === 'local' ? 'bg-[#7C3AED] text-white' : 'text-[#94A3B8]'
+                  }`}
+                >
+                  {hi ? 'लोकल' : 'Local'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordsTab('global')}
+                  className={`px-2 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
+                    recordsTab === 'global' ? 'bg-[#7C3AED] text-white' : 'text-[#94A3B8]'
+                  }`}
+                >
+                  {hi ? 'टॉप 5' : 'Top 5'}
+                </button>
+              </div>
             </div>
-            {localRecords.length === 0 ? (
+            {recordsTab === 'local' ? (
+              localRecords.length === 0 ? (
+                <p className="text-[12px] text-[#94A3B8]">
+                  {hi ? 'पहला रिकॉर्ड बनाने के लिए खेलें।' : 'Finish today’s run to save a record.'}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {localRecords.map((rec, idx) => (
+                    <div
+                      key={rec.id}
+                      className="px-2 py-1 rounded-[6px] bg-[#0E0F1A] border border-white/[0.06] flex items-center justify-between gap-2 text-[12px] tabular-nums"
+                    >
+                      <span className="text-[#CBD5E1] truncate">
+                        #{idx + 1} {rec.challengeTitle ?? 'Daily'}
+                      </span>
+                      <span className="font-semibold text-[#38BDF8] shrink-0">
+                        {rec.clearTimeSec !== undefined ? `${rec.clearTimeSec.toFixed(2)}s` : `${rec.score}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : !isOnline ? (
               <p className="text-[12px] text-[#94A3B8]">
-                {hi ? 'पहला रिकॉर्ड बनाने के लिए खेलें।' : 'Finish today’s run to save a record.'}
+                {hi ? 'ग्लोबल टॉप 5 देखने के लिए ऑनलाइन आएं।' : 'Go online to view global Top 5 times.'}
+              </p>
+            ) : globalRecords.length === 0 ? (
+              <p className="text-[12px] text-[#94A3B8]">
+                {hi ? `UTC ${effectiveDateKey}: अभी कोई समय दर्ज नहीं।` : `No global clears yet for ${effectiveDateKey} UTC.`}
               </p>
             ) : (
               <div className="flex flex-col gap-1">
-                {localRecords.map((rec, idx) => (
+                {globalRecords.map((rec, idx) => (
                   <div
                     key={rec.id}
                     className="px-2 py-1 rounded-[6px] bg-[#0E0F1A] border border-white/[0.06] flex items-center justify-between gap-2 text-[12px] tabular-nums"
                   >
                     <span className="text-[#CBD5E1] truncate">
-                      #{idx + 1} {rec.challengeTitle ?? 'Daily'}
+                      #{idx + 1} {rec.username}
                     </span>
                     <span className="font-semibold text-[#38BDF8] shrink-0">
-                      {rec.clearTimeSec !== undefined ? `${rec.clearTimeSec.toFixed(2)}s` : `${rec.score}`}
+                      {rec.displayValue}
                     </span>
                   </div>
                 ))}

@@ -334,6 +334,8 @@ test('Customizable touch control settings default cleanly and sanitize out-of-ra
   assert.equal(def.touchControlStyle, 'buttons');
   assert.equal(def.touchControlOpacity, 0.9);
   assert.equal(def.touchControlMargin, 'normal');
+  assert.equal(def.touchJoystickSensitivity, 1.0);
+  assert.equal(def.hapticsEnabled, true);
 
   const restored = migrateLegacySave(
     JSON.stringify({
@@ -342,12 +344,16 @@ test('Customizable touch control settings default cleanly and sanitize out-of-ra
       touchControlOpacity: 0.72,
       touchControlMargin: 'wide',
       touchSensitivity: 1.15,
+      touchJoystickSensitivity: 1.35,
+      hapticsEnabled: false,
     }),
   );
   assert.equal(restored.touchControlStyle, 'joystick');
   assert.equal(restored.touchControlOpacity, 0.72);
   assert.equal(restored.touchControlMargin, 'wide');
   assert.equal(restored.touchSensitivity, 1.15);
+  assert.equal(restored.touchJoystickSensitivity, 1.35);
+  assert.equal(restored.hapticsEnabled, false);
 
   const clamped = migrateLegacySave(
     JSON.stringify({
@@ -355,10 +361,13 @@ test('Customizable touch control settings default cleanly and sanitize out-of-ra
       touchControlStyle: 'invalid_mode',
       touchControlOpacity: 5.0,
       touchControlMargin: 'huge',
+      touchJoystickSensitivity: 9.0,
     }),
   );
   assert.equal(clamped.touchControlStyle, 'buttons');
   assert.equal(clamped.touchControlOpacity, 1);
   assert.equal(clamped.touchControlMargin, 'normal');
+  assert.equal(clamped.touchJoystickSensitivity, 1.5);
+  assert.equal(clamped.hapticsEnabled, true);
 });
 

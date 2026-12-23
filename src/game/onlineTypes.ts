@@ -26,6 +26,7 @@ export type LeaderboardCategory =
   | 'fastest_level'
   | 'highest_survival'
   | 'best_pvp'
+  | 'daily_challenge'
   | 'weekly'
   | 'monthly';
 
@@ -300,8 +301,49 @@ export interface LeaderboardEntry {
   displayValue: string;
   levelNumber?: number;
   clearTimeSec?: number;
+  dateKey?: string;
+  submissionKey?: string;
   verifiedAt: string;
-  periodKey: string; // e.g. 'all', '2026-W50', '2026-12'
+  periodKey: string; // e.g. 'all', '2026-W50', '2026-12', '2026-12-22'
+}
+
+export interface MyLeaderboardRank {
+  rank: number;
+  totalCount: number;
+  entry: LeaderboardEntry;
+}
+
+export interface CloudGhostSample {
+  t: number;
+  x: number;
+  y: number;
+  f: 1 | -1;
+}
+
+export interface CloudGhostSummary {
+  id: string;
+  uid: string;
+  username: string;
+  playerCode: string;
+  skinId: SkinId;
+  levelNumber: number;
+  clearTimeSec: number;
+  sampleCount: number;
+  verifiedAt: string;
+  isFriend?: boolean;
+}
+
+export interface CloudGhostRecord extends CloudGhostSummary {
+  samples: CloudGhostSample[];
+}
+
+export interface DailyServerInfo {
+  serverTime: string;
+  dateKey: string;
+  resetTimezone: 'UTC';
+  nextResetIso: string;
+  msUntilReset: number;
+  topEntries: LeaderboardEntry[];
 }
 
 export interface GlobalEventDef {

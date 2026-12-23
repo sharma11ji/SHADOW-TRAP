@@ -130,6 +130,10 @@ export default defineConfig(({command}) => {
     build: {
       chunkSizeWarningLimit: 700,
       rolldownOptions: {
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          propertyIntelligence: path.resolve(import.meta.dirname, 'property-intelligence.html'),
+        },
         output: {
           codeSplitting: {
             groups: [

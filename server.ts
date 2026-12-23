@@ -11,8 +11,11 @@ import {
 } from './src/game/customLevels';
 import type {
   ChatMessage,
+  CloudGhostRecord,
+  CloudGhostSummary,
   CommunityLevelRecord,
   CustomLevelEditorData,
+  DailyServerInfo,
   EmoteId,
   FriendRecord,
   FriendRequestRecord,
@@ -23,6 +26,7 @@ import type {
   MultiplayerMode,
   MultiplayerRoomState,
   MultiplayerRoomSummary,
+  MyLeaderboardRank,
   PlayerAccountProfile,
   PlayerAnimTag,
   PvpArenaId,
@@ -39,9 +43,11 @@ import {
   generatePlayerCode,
   generateRoomCode,
   getPeriodKeys,
+  getUtcDateInfo,
   sanitizeChatText,
   sanitizeUsername,
   SlidingWindowLimiter,
+  validateGhostSubmission,
   validateLeaderboardSubmission,
 } from './src/server/gameLogic';
 
@@ -130,6 +136,7 @@ interface ServerStore {
   levelLikes: Record<string, string[]>; // levelId -> uids[]
   levelFavorites: Record<string, string[]>; // uid -> levelIds[]
   leaderboards: LeaderboardEntry[];
+  ghosts: CloudGhostRecord[];
   eventCommunityTotals: Record<string, number>;
   eventUserProgress: Record<string, Record<string, number>>; // uid -> eventId -> value
   eventUserClaimed: Record<string, Record<string, boolean>>; // uid -> eventId -> claimed
@@ -148,6 +155,7 @@ function createEmptyStore(): ServerStore {
     levelLikes: {},
     levelFavorites: {},
     leaderboards: [],
+    ghosts: [],
     eventCommunityTotals: {},
     eventUserProgress: {},
     eventUserClaimed: {},
@@ -163,6 +171,7 @@ function loadStore(): ServerStore {
     return {
       ...createEmptyStore(),
       ...parsed,
+      ghosts: Array.isArray(parsed.ghosts) ? parsed.ghosts : [],
     };
   } catch {
     return createEmptyStore();
@@ -506,22 +515,31 @@ function createSharedBoss(room: MultiplayerRoomState): SharedBossState {
   };
 }
 
+function compareLeaderboardEntries(a: LeaderboardEntry, b: LeaderboardEntry): number {
+  if (b.score !== a.score) return b.score - a.score;
+  return Date.parse(a.verifiedAt) - Date.parse(b.verifiedAt);
+}
+
 function recordVerifiedLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id' | 'verifiedAt' | 'periodKey'>, periodKey = 'all'): void {
   const nowIso = new Date().toISOString();
   const id = `${entry.category}_${entry.uid}_${entry.levelNumber ?? 0}_${periodKey}`;
   const idx = store.leaderboards.findIndex((e) => e.id === id);
   const full: LeaderboardEntry = { ...entry, id, verifiedAt: nowIso, periodKey };
   if (idx >= 0) {
-    if (full.score > store.leaderboards[idx].score) {
+    const existing = store.leaderboards[idx];
+    if (full.submissionKey && existing.submissionKey === full.submissionKey && full.score <= existing.score) {
+      return;
+    }
+    if (full.score > existing.score) {
       store.leaderboards[idx] = full;
     }
   } else {
     store.leaderboards.push(full);
   }
   // Keep leaderboard bounded per category
-  if (store.leaderboards.length > 800) {
-    store.leaderboards.sort((a, b) => b.score - a.score);
-    store.leaderboards = store.leaderboards.slice(0, 600);
+  if (store.leaderboards.length > 1600) {
+    store.leaderboards.sort(compareLeaderboardEntries);
+    store.leaderboards = store.leaderboards.slice(0, 1200);
   }
   schedulePersistStore();
 }
@@ -1371,19 +1389,70 @@ async function startServer(): Promise<void> {
     res.json({ favorited });
   });
 
-  // Server-Verified Global Leaderboards
+  // Server-Verified Global Leaderboards (Top 100 + Tie-Break + Friends Scope + My Rank + Daily Challenge)
+  const validLeaderboardCategories = new Set<LeaderboardCategory>([
+    'top_players',
+    'fastest_level',
+    'highest_survival',
+    'best_pvp',
+    'weekly',
+    'monthly',
+    'daily_challenge',
+  ]);
+
   app.get('/api/leaderboards', (req: Request, res: Response) => {
-    const category = (String(req.query.category || 'top_players') as LeaderboardCategory);
+    const rawCat = String(req.query.category || 'top_players') as LeaderboardCategory;
+    const category: LeaderboardCategory = validLeaderboardCategories.has(rawCat) ? rawCat : 'top_players';
+    const scope = String(req.query.scope || 'global') === 'friends' ? 'friends' : 'global';
     const { weekKey, monthKey } = getPeriodKeys(new Date());
+    const utcInfo = getUtcDateInfo(new Date());
+    const reqDateKey = typeof req.query.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.dateKey)
+      ? req.query.dateKey
+      : utcInfo.dateKey;
     const expectedPeriod =
-      category === 'weekly' ? weekKey : category === 'monthly' ? monthKey : 'all';
+      category === 'weekly'
+        ? weekKey
+        : category === 'monthly'
+          ? monthKey
+          : category === 'daily_challenge'
+            ? reqDateKey
+            : 'all';
 
-    const entries = store.leaderboards
-      .filter((e) => e.category === category && (expectedPeriod === 'all' || e.periodKey === expectedPeriod))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 50);
+    const authHeader = req.headers.authorization || '';
+    const session = authHeader.startsWith('Bearer ') ? verifySessionToken(authHeader.slice(7).trim()) : null;
+    const uid = session?.uid ?? null;
 
-    res.json({ category, periodKey: expectedPeriod, entries });
+    let filtered = store.leaderboards.filter(
+      (e) => e.category === category && (expectedPeriod === 'all' || e.periodKey === expectedPeriod),
+    );
+
+    if (scope === 'friends') {
+      if (!uid) {
+        res.json({ category, periodKey: expectedPeriod, entries: [], totalCount: 0, myRank: null });
+        return;
+      }
+      const allowedUids = new Set<string>([uid, ...(store.friends[uid] ?? [])]);
+      filtered = filtered.filter((e) => allowedUids.has(e.uid));
+    }
+
+    const sorted = filtered.sort(compareLeaderboardEntries);
+    const totalCount = sorted.length;
+
+    let myRank: MyLeaderboardRank | null = null;
+    if (uid) {
+      const idx = sorted.findIndex((e) => e.uid === uid);
+      if (idx >= 0) {
+        myRank = { rank: idx + 1, totalCount, entry: sorted[idx] };
+      }
+    }
+
+    res.json({
+      category,
+      periodKey: expectedPeriod,
+      entries: sorted.slice(0, 100),
+      totalCount,
+      myRank,
+    });
   });
 
   app.post('/api/leaderboards/submit', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -1407,7 +1476,22 @@ async function startServer(): Promise<void> {
 
     const category = req.body.category as LeaderboardCategory;
     const { weekKey, monthKey } = getPeriodKeys(new Date());
-    const periodKey = category === 'weekly' ? weekKey : category === 'monthly' ? monthKey : 'all';
+    const utcInfo = getUtcDateInfo(new Date());
+    const rawDateKey = typeof req.body.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dateKey)
+      ? req.body.dateKey
+      : utcInfo.dateKey;
+    const periodKey =
+      category === 'weekly'
+        ? weekKey
+        : category === 'monthly'
+          ? monthKey
+          : category === 'daily_challenge'
+            ? rawDateKey
+            : 'all';
+    const submissionKey =
+      typeof req.body.submissionKey === 'string'
+        ? req.body.submissionKey.trim().slice(0, 64)
+        : undefined;
 
     recordVerifiedLeaderboardEntry(
       {
@@ -1420,15 +1504,135 @@ async function startServer(): Promise<void> {
         displayValue: check.displayValue,
         levelNumber: req.body.levelNumber ? Number(req.body.levelNumber) : undefined,
         clearTimeSec: req.body.clearTimeSec ? Number(req.body.clearTimeSec) : undefined,
+        dateKey: category === 'daily_challenge' ? rawDateKey : undefined,
+        submissionKey: submissionKey || undefined,
       },
       periodKey,
     );
 
-    if (category === 'fastest_level' || category === 'highest_survival') {
+    if (category === 'fastest_level' || category === 'highest_survival' || category === 'daily_challenge') {
       addEventProgress(uid, ['season', 'community'], 1);
     }
 
-    res.json({ ok: true, displayValue: check.displayValue });
+    res.json({ ok: true, displayValue: check.displayValue, periodKey });
+  });
+
+  // Authoritative UTC Daily Challenge Server Info + Top 5
+  app.get('/api/daily', (_req: Request, res: Response) => {
+    const now = new Date();
+    const info = getUtcDateInfo(now);
+    const topEntries = store.leaderboards
+      .filter((e) => e.category === 'daily_challenge' && e.periodKey === info.dateKey)
+      .sort(compareLeaderboardEntries)
+      .slice(0, 5);
+    const payload: DailyServerInfo = {
+      serverTime: now.toISOString(),
+      dateKey: info.dateKey,
+      resetTimezone: 'UTC',
+      nextResetIso: info.nextResetIso,
+      msUntilReset: info.msUntilReset,
+      topEntries,
+    };
+    res.json(payload);
+  });
+
+  // Online Ghost Challenge Storage & Fetch
+  app.post('/api/ghosts/submit', requireAuth, (req: AuthedRequest, res: Response) => {
+    const ip = getClientIp(req);
+    const uid = req.session!.uid;
+    if (!leaderboardIpLimiter.allow(ip) || !submitLimiter.allow(`ghost_${uid}`)) {
+      res.status(429).json({ error: 'Ghost upload rate limit reached.' });
+      return;
+    }
+    const prof = store.profiles[uid];
+    if (!prof) {
+      res.status(404).json({ error: 'Profile not found.' });
+      return;
+    }
+    const check = validateGhostSubmission(req.body || {});
+    if (!check.ok) {
+      res.status(400).json({ error: check.reason });
+      return;
+    }
+
+    const existingIdx = store.ghosts.findIndex(
+      (g) => g.uid === uid && g.levelNumber === check.levelNumber,
+    );
+    const record: CloudGhostRecord = {
+      id: existingIdx >= 0 ? store.ghosts[existingIdx].id : `gh_${uid.slice(0, 12)}_${check.levelNumber}_${Date.now().toString(36)}`,
+      uid: prof.uid,
+      username: prof.username,
+      playerCode: prof.playerCode,
+      skinId: prof.selectedSkin,
+      levelNumber: check.levelNumber,
+      clearTimeSec: check.clearTimeSec,
+      sampleCount: check.samples.length,
+      verifiedAt: new Date().toISOString(),
+      samples: check.samples,
+    };
+
+    if (existingIdx >= 0) {
+      if (record.clearTimeSec < store.ghosts[existingIdx].clearTimeSec) {
+        store.ghosts[existingIdx] = record;
+      } else {
+        res.json({ ok: true, id: store.ghosts[existingIdx].id, keptPreviousBest: true });
+        return;
+      }
+    } else {
+      store.ghosts.push(record);
+    }
+
+    // Bound stored ghosts to protect disk/memory
+    if (store.ghosts.length > 300) {
+      store.ghosts.sort((a, b) => Date.parse(b.verifiedAt) - Date.parse(a.verifiedAt));
+      store.ghosts = store.ghosts.slice(0, 300);
+    }
+    schedulePersistStore();
+    res.json({ ok: true, id: record.id, clearTimeSec: record.clearTimeSec, sampleCount: record.sampleCount });
+  });
+
+  app.get('/api/ghosts', (req: Request, res: Response) => {
+    const levelNumber = Math.floor(Number(req.query.levelNumber) || 1);
+    if (levelNumber < 1 || levelNumber > 99) {
+      res.status(400).json({ error: 'Invalid level number' });
+      return;
+    }
+    const authHeader = req.headers.authorization || '';
+    const session = authHeader.startsWith('Bearer ') ? verifySessionToken(authHeader.slice(7).trim()) : null;
+    const friendSet = new Set<string>(session?.uid ? (store.friends[session.uid] ?? []) : []);
+
+    const list: CloudGhostSummary[] = store.ghosts
+      .filter((g) => g.levelNumber === levelNumber)
+      .sort((a, b) => a.clearTimeSec - b.clearTimeSec || Date.parse(a.verifiedAt) - Date.parse(b.verifiedAt))
+      .slice(0, 15)
+      .map((g) => ({
+        id: g.id,
+        uid: g.uid,
+        username: g.username,
+        playerCode: g.playerCode,
+        skinId: g.skinId,
+        levelNumber: g.levelNumber,
+        clearTimeSec: g.clearTimeSec,
+        sampleCount: g.sampleCount,
+        verifiedAt: g.verifiedAt,
+        isFriend: friendSet.has(g.uid),
+      }));
+
+    res.json({ levelNumber, ghosts: list });
+  });
+
+  app.get('/api/ghosts/:id', (req: Request, res: Response) => {
+    const ghostId = String(req.params.id || '').trim();
+    if (!ghostId || ghostId.length > 80) {
+      res.status(400).json({ error: 'Invalid ghost ID' });
+      return;
+    }
+    const found = store.ghosts.find((g) => g.id === ghostId);
+    if (!found) {
+      res.status(404).json({ error: 'Ghost replay not found' });
+      return;
+    }
+    res.json({ ghost: found });
   });
 
   // Server-Controlled Global Events

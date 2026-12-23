@@ -1,4 +1,6 @@
 import type { OpenWorldSaveState } from './openWorldTypes';
+import type { RealtyRushSaveState } from './realty/types';
+import type { TrollModeSaveState } from './troll/types';
 
 export type WorldId = 'forest' | 'city' | 'underground' | 'castle' | 'shadow';
 
@@ -287,6 +289,26 @@ export type TouchControlsMode = 'auto' | 'on' | 'off';
 export type TouchControlStyle = 'buttons' | 'joystick';
 
 export type TouchControlMargin = 'compact' | 'normal' | 'wide';
+
+export type TouchControlId =
+  | 'left'
+  | 'right'
+  | 'joystick'
+  | 'jump'
+  | 'attack'
+  | 'dash'
+  | 'special';
+
+export interface TouchButtonPlacement {
+  /** Horizontal center as normalized fraction of viewport width (0..1) */
+  xRatio: number;
+  /** Vertical center as normalized fraction of viewport height (0..1) */
+  yRatio: number;
+  /** Individual size multiplier relative to computed base diameter (0.6..1.6) */
+  scale: number;
+}
+
+export type CustomTouchLayout = Partial<Record<TouchControlId, TouchButtonPlacement>>;
 
 export type Language = 'en' | 'hi';
 
@@ -1647,9 +1669,17 @@ export interface SaveData {
   touchControlStyle?: TouchControlStyle;
   touchControlOpacity?: number;
   touchControlMargin?: TouchControlMargin;
+  customTouchLayout?: CustomTouchLayout;
+  touchJoystickSensitivity?: number;
+  hapticsEnabled?: boolean;
+  trollMode?: TrollModeSaveState;
+  realtyRush?: RealtyRushSaveState;
+  lastSelectedHomeGame?: 'shadow' | 'troll';
   graphicsQuality: GraphicsQuality;
   particleDensity?: ParticleDensity;
   reducedShake: boolean;
+  reducedEffects?: boolean;
+  weatherAudioEnabled?: boolean;
   language: Language;
   // v5.0 Open World Adventure State
   openWorld?: OpenWorldSaveState;
@@ -1683,6 +1713,7 @@ export interface SimulationConfig {
   upgrades: UpgradeLevels;
   skillTree: SkillTreeLevels;
   reducedShake: boolean;
+  reducedEffects?: boolean;
   graphicsQuality: GraphicsQuality;
   particleDensity?: ParticleDensity;
   gameMode: GameMode;
@@ -1700,6 +1731,7 @@ export interface SimulationState {
   upgrades: UpgradeLevels;
   skillTree: SkillTreeLevels;
   reducedShake: boolean;
+  reducedEffects?: boolean;
   graphicsQuality: GraphicsQuality;
   particleDensity: ParticleDensity;
   dailyChallenge: DailyChallengeDef | null;

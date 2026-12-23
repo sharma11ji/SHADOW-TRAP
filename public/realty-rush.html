@@ -1,0 +1,3139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Realty Rush — Real Estate Tycoon</title>
+<style>
+  /* Architectural Ledger Design System — Daylight Palette (60 / 30 / 10) */
+  :root {
+    --bg: #f3f4f1;
+    --bg-subtle: #e9ece7;
+    --surface: #ffffff;
+    --surface-2: #f8f9f7;
+    --ink: #182026;
+    --ink-muted: #52606d;
+    --ink-soft: #6c7a86;
+    --line: #d9ded7;
+    --line-strong: #bfc7bd;
+    --accent: #0f766e;       /* Emerald Teal primary */
+    --accent-hover: #115e59;
+    --accent-soft: #e6f4f2;
+    --gold: #9a6700;         /* Warm Brass */
+    --gold-soft: #fdf5e4;
+    --good: #15803d;
+    --good-soft: #e9f6ee;
+    --warn: #b45309;
+    --warn-soft: #fef3e2;
+    --bad: #b91c1c;
+    --bad-soft: #fdecec;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 2px rgba(24, 32, 38, 0.06);
+    --shadow-md: 0 8px 24px rgba(24, 32, 38, 0.12);
+    --font-display: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    --font-ui: "Avenir Next", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+    --topbar-h: 60px;
+    --bottomnav-h: 62px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
+  button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); letter-spacing: -0.02em; }
+  .serif { font-family: var(--font-display); }
+  .muted { color: var(--ink-muted); }
+  .soft { color: var(--ink-soft); }
+  .good { color: var(--good); }
+  .warn { color: var(--warn); }
+  .bad { color: var(--bad); }
+  .accent { color: var(--accent); }
+  .hidden { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+
+  /* ---------- Title Screen ---------- */
+  #title-screen {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    background:
+      linear-gradient(to bottom, rgba(243,244,241,0.92), rgba(233,236,231,0.96)),
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(24,32,38,0.04) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(24,32,38,0.04) 40px);
+  }
+  .title-card {
+    width: 100%;
+    max-width: 920px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    overflow: hidden;
+  }
+  .title-left {
+    padding: 36px 36px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .title-brand-kicker {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+  }
+  .title-heading {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2.1rem, 4.5vw, 3.2rem);
+    line-height: 1.08;
+    font-weight: 700;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  .title-sub {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink-muted);
+    max-width: 44ch;
+  }
+  .diff-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--bg);
+    padding: 4px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line);
+  }
+  .diff-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 9px 8px;
+    border-radius: 7px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--ink-muted);
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+    min-height: 44px;
+  }
+  .diff-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--line);
+    box-shadow: var(--shadow-sm);
+  }
+  .diff-meta {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: -8px;
+  }
+  .title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .title-best {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .title-right {
+    background: #14262b;
+    color: #eef4f2;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+  .skyline-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+  }
+  .title-right-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255,255,255,0.14);
+    font-size: 12px;
+  }
+  .title-right-stats strong {
+    display: block;
+    font-size: 16px;
+    font-family: var(--font-mono);
+    color: #f4d38a;
+    margin-top: 2px;
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+    transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--ink-soft); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-danger {
+    background: var(--surface);
+    border-color: #e6b8b8;
+    color: var(--bad);
+  }
+  .btn-danger:hover:not(:disabled) { background: var(--bad-soft); border-color: var(--bad); }
+  .btn-gold {
+    background: var(--gold-soft);
+    border-color: #e0c389;
+    color: var(--gold);
+  }
+  .btn-gold:hover:not(:disabled) { background: #f8e8c6; }
+  .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 12.5px; }
+  .btn-lg { min-height: 46px; padding: 10px 22px; font-size: 14px; }
+  .btn-icon {
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---------- App Shell ---------- */
+  #game-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: var(--topbar-h);
+  }
+  .topbar-brand {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .topbar-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .nav-tab {
+    border: 0;
+    background: transparent;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    position: relative;
+    min-height: 38px;
+  }
+  .nav-tab:hover { color: var(--ink); background: var(--surface-2); }
+  .nav-tab.active { color: var(--accent); background: var(--accent-soft); }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .speed-bar {
+    display: inline-flex;
+    background: var(--bg);
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+  }
+  .speed-btn {
+    border: 0;
+    background: transparent;
+    min-width: 34px;
+    height: 32px;
+    padding: 0 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .speed-btn.active {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  /* Compact KPI Strip below topbar */
+  .kpi-strip {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 16px;
+  }
+  .kpi-grid {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    align-items: center;
+  }
+  .kpi-item {
+    min-width: 0;
+  }
+  .kpi-label {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  /* Alert banner for negative cash or warning */
+  .alert-banner {
+    background: var(--bad-soft);
+    border-bottom: 1px solid #f2c3c3;
+    color: var(--bad);
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* Tutorial Strip */
+  .tutorial-bar {
+    max-width: 1240px;
+    margin: 14px auto 0;
+    padding: 0 16px;
+    width: 100%;
+  }
+  .tutorial-inner {
+    background: var(--gold-soft);
+    border: 1px solid #e3cb96;
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .tutorial-text strong { color: var(--gold); }
+
+  /* Main Container */
+  main#view-root {
+    flex: 1;
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 16px 32px;
+  }
+
+  /* Grid helpers */
+  .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+  .grid-equal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .wrap { flex-wrap: wrap; }
+
+  /* Single-elevation surfaces */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 18px;
+  }
+  .panel-tight { padding: 14px 16px; }
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .meta-line {
+    font-size: 12px;
+    color: var(--ink-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .meta-sep { color: var(--line-strong); }
+
+  /* Progress bar */
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: transform 240ms ease;
+    transform-origin: left center;
+  }
+  .progress-fill.warn { background: var(--warn); }
+  .progress-fill.bad { background: var(--bad); }
+
+  /* Locality map (clean SVG + selectable list) */
+  .city-map {
+    width: 100%;
+    background: #eef2ee;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .city-map svg { display: block; width: 100%; height: auto; }
+  .map-node { cursor: pointer; transition: transform 140ms ease; }
+  .map-node:hover .map-node-bg { stroke: var(--ink); stroke-width: 2; }
+
+  /* List rows separated by hairline dividers (no nested boxes!) */
+  .list-rows { display: flex; flex-direction: column; }
+  .list-row {
+    padding: 13px 4px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .list-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .list-row:first-child { padding-top: 2px; }
+
+  /* Segmented filters */
+  .seg-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: var(--bg);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+  }
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    padding: 6px 11px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    min-height: 34px;
+    white-space: nowrap;
+  }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Data table */
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.ledger {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.ledger th {
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line-strong);
+    white-space: nowrap;
+  }
+  table.ledger th.r, table.ledger td.r { text-align: right; }
+  table.ledger td {
+    padding: 11px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  table.ledger tr:last-child td { border-bottom: 0; }
+  table.ledger tbody tr:hover { background: var(--surface-2); }
+
+  /* Form controls */
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+  .input, select.input {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    min-height: 32px;
+  }
+
+  /* Tooltip trigger */
+  .tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-muted);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: help;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .tip:hover, .tip:focus-visible { border-color: var(--accent); color: var(--accent); }
+  #tooltip-pop {
+    position: fixed;
+    z-index: 120;
+    max-width: 280px;
+    background: var(--ink);
+    color: #f8fafc;
+    font-size: 12.5px;
+    line-height: 1.45;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    pointer-events: none;
+  }
+
+  /* Property icon thumbnail */
+  .prop-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Chart SVG */
+  .chart-box {
+    width: 100%;
+    height: 165px;
+    display: block;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(18, 26, 32, 0.56);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
+  }
+  .modal {
+    width: 100%;
+    max-width: 520px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    padding: 22px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .modal-wide { max-width: 680px; }
+  .modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .modal-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 21px;
+    line-height: 1.2;
+  }
+  .choice-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .choice-btn {
+    text-align: left;
+    padding: 13px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    transition: border-color 140ms ease, background 140ms ease;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .choice-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .choice-btn strong { font-size: 13.5px; color: var(--ink); }
+  .choice-btn span { font-size: 12.5px; color: var(--ink-muted); }
+
+  /* Toasts */
+  #toast-stack {
+    position: fixed;
+    right: 16px;
+    bottom: 20px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 340px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--ink);
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    box-shadow: var(--shadow-md);
+    animation: toastIn 180ms ease;
+  }
+  .toast.good { background: #14532d; }
+  .toast.warn { background: #78350f; }
+  .toast.bad { background: #7f1d1d; }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Flying cash delta on rent day */
+  .float-cash {
+    position: fixed;
+    z-index: 95;
+    pointer-events: none;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--good);
+    text-shadow: 0 1px 0 rgba(255,255,255,0.9);
+    animation: floatUp 1.15s ease-out forwards;
+  }
+  .float-cash.neg { color: var(--bad); }
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translateY(6px); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-42px); }
+  }
+
+  /* Bottom Navigation for Mobile */
+  .bottom-nav {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    height: var(--bottomnav-h);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottom-nav-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: 100%;
+  }
+  .bnav-btn {
+    border: 0;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 4px 2px;
+    min-height: 44px;
+  }
+  .bnav-btn.active { color: var(--accent); }
+  .bnav-btn svg { width: 19px; height: 19px; }
+
+  /* Deal / Property cards grid */
+  .prop-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 140ms ease;
+  }
+  .prop-card:hover { border-color: var(--line-strong); }
+  .prop-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+  .prop-stats span { color: var(--ink-soft); display: block; font-size: 11px; }
+  .prop-stats strong { font-family: var(--font-mono); font-size: 13px; color: var(--ink); }
+
+  /* Save/Settings bar */
+  .utility-footer {
+    max-width: 1240px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 10px 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-soft);
+    border-top: 1px solid var(--line);
+  }
+
+  /* Responsive Mobile-First Breakpoints */
+  @media (max-width: 960px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 780px) {
+    .title-card { grid-template-columns: 1fr; }
+    .title-left { padding: 24px 20px; }
+    .title-right { padding: 20px; }
+    .topbar-nav { display: none; }
+    .bottom-nav { display: block; }
+    main#view-root { padding: 14px 12px 24px; }
+    .utility-footer { padding-bottom: calc(var(--bottomnav-h) + 22px + env(safe-area-inset-bottom)); }
+    #toast-stack { bottom: calc(var(--bottomnav-h) + 12px); right: 12px; left: 12px; max-width: none; }
+    .grid-equal, .grid-3 { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+    .kpi-value { font-size: 14.5px; }
+    .topbar { padding: 6px 10px; gap: 6px; min-height: 52px; }
+    .topbar-brand { font-size: 15.5px; }
+    .speed-btn { min-width: 30px; height: 32px; padding: 0 5px; font-size: 11px; }
+    .kpi-strip { padding: 8px 12px; }
+    .kpi-strip .kpi-item:nth-child(5) { grid-column: span 2; }
+  }
+  @media (max-width: 480px) {
+    .hide-xs { display: none !important; }
+    .btn { min-height: 44px; }
+    .btn-sm { min-height: 40px; }
+    .modal { padding: 18px 15px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== TITLE SCREEN ==================== -->
+<section id="title-screen" aria-label="Realty Rush title screen">
+  <div class="title-card">
+    <div class="title-left">
+      <div class="title-brand-kicker">20-Year Real Estate Tycoon</div>
+      <h1 class="title-heading">Realty Rush</h1>
+      <p class="title-sub">Start with one modest flat and tight cash. Read market cycles, negotiate smart deals, handle tenants and loans, and outgrow rival builders before 20 years run out.</p>
+
+      <div>
+        <div class="muted" style="font-size:12px;font-weight:600;margin-bottom:6px;">Choose difficulty</div>
+        <div class="diff-group" role="radiogroup" aria-label="Difficulty">
+          <button type="button" class="diff-btn" data-diff="easy">Easy</button>
+          <button type="button" class="diff-btn active" data-diff="normal">Normal</button>
+          <button type="button" class="diff-btn" data-diff="hard">Hard</button>
+        </div>
+      </div>
+      <div id="diff-desc" class="diff-meta">Start with ₹22 L · Goal ₹10 Cr · Balanced markets and events</div>
+
+      <div class="title-actions">
+        <button type="button" id="btn-start" class="btn btn-primary btn-lg">Start Game</button>
+        <button type="button" id="btn-continue" class="btn btn-lg hidden">Continue</button>
+        <button type="button" id="btn-howto" class="btn btn-lg">How to Play</button>
+      </div>
+
+      <div class="title-best">
+        <span>Best Net Worth:</span>
+        <strong id="best-score-label" class="num">None yet</strong>
+        <span class="meta-sep">·</span>
+        <span>Autosaves locally</span>
+      </div>
+    </div>
+
+    <div class="title-right" aria-hidden="true">
+      <div class="skyline-wrap">
+        <svg viewBox="0 0 320 220" style="width:100%;height:auto;display:block" fill="none">
+          <!-- Subtle grid lines -->
+          <line x1="16" y1="184" x2="304" y2="184" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+          <line x1="16" y1="140" x2="304" y2="140" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+          <line x1="16" y1="96" x2="304" y2="96" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+          <line x1="16" y1="52" x2="304" y2="52" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+          <!-- Buildings -->
+          <rect x="28" y="128" width="40" height="56" rx="2" fill="#234148" stroke="#5ea39b" stroke-width="1" />
+          <rect x="36" y="138" width="7" height="7" fill="#d9e8e5" opacity="0.5"/>
+          <rect x="52" y="138" width="7" height="7" fill="#d9e8e5" opacity="0.7"/>
+          <rect x="36" y="154" width="7" height="7" fill="#f4d38a" opacity="0.8"/>
+          <rect x="52" y="154" width="7" height="7" fill="#d9e8e5" opacity="0.4"/>
+
+          <rect x="78" y="88" width="48" height="96" rx="2" fill="#1d353b" stroke="#5ea39b" stroke-width="1" />
+          <rect x="88" y="100" width="8" height="8" fill="#f4d38a" opacity="0.85"/>
+          <rect x="108" y="100" width="8" height="8" fill="#d9e8e5" opacity="0.5"/>
+          <rect x="88" y="118" width="8" height="8" fill="#d9e8e5" opacity="0.6"/>
+          <rect x="108" y="118" width="8" height="8" fill="#f4d38a" opacity="0.8"/>
+          <rect x="88" y="136" width="8" height="8" fill="#d9e8e5" opacity="0.5"/>
+          <rect x="108" y="136" width="8" height="8" fill="#d9e8e5" opacity="0.7"/>
+
+          <rect x="136" y="42" width="54" height="142" rx="2" fill="#0f766e" stroke="#a6ddd6" stroke-width="1.2" />
+          <rect x="148" y="56" width="9" height="9" fill="#fdf5e4"/>
+          <rect x="169" y="56" width="9" height="9" fill="#fdf5e4" opacity="0.5"/>
+          <rect x="148" y="76" width="9" height="9" fill="#fdf5e4" opacity="0.7"/>
+          <rect x="169" y="76" width="9" height="9" fill="#fdf5e4"/>
+          <rect x="148" y="96" width="9" height="9" fill="#fdf5e4"/>
+          <rect x="169" y="96" width="9" height="9" fill="#fdf5e4" opacity="0.5"/>
+          <rect x="148" y="116" width="9" height="9" fill="#fdf5e4" opacity="0.6"/>
+          <rect x="169" y="116" width="9" height="9" fill="#fdf5e4" opacity="0.85"/>
+
+          <rect x="200" y="106" width="44" height="78" rx="2" fill="#234148" stroke="#5ea39b" stroke-width="1" />
+          <rect x="210" y="118" width="7" height="7" fill="#f4d38a"/>
+          <rect x="226" y="118" width="7" height="7" fill="#d9e8e5" opacity="0.5"/>
+          <rect x="210" y="134" width="7" height="7" fill="#d9e8e5" opacity="0.6"/>
+          <rect x="226" y="134" width="7" height="7" fill="#f4d38a" opacity="0.75"/>
+
+          <rect x="254" y="140" width="38" height="44" rx="2" fill="#284c54" stroke="#5ea39b" stroke-width="1" />
+          <polygon points="252,140 273,124 294,140" fill="#2f5d66" stroke="#85bfb8" stroke-width="1"/>
+          <rect x="268" y="158" width="10" height="26" fill="#f4d38a" opacity="0.75"/>
+
+          <!-- Rising growth trend line -->
+          <path d="M24 164 C70 156, 98 118, 134 110 C168 102, 200 72, 240 60 C264 52, 282 36, 296 28"
+                stroke="#f4d38a" stroke-width="2.5" stroke-linecap="round" />
+          <circle cx="296" cy="28" r="4.5" fill="#f4d38a" />
+        </svg>
+      </div>
+      <div class="title-right-stats">
+        <div>Localities<strong>6 Areas</strong></div>
+        <div>Property Types<strong>5 Classes</strong></div>
+        <div>Rival Investors<strong>3 AI Firms</strong></div>
+        <div>Horizon<strong>20 Years</strong></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== GAME SHELL ==================== -->
+<div id="game-shell" class="hidden">
+  <!-- Single-row 3-zone Top Bar -->
+  <header class="topbar">
+    <div class="topbar-brand">Realty Rush</div>
+
+    <nav class="topbar-nav" aria-label="Main sections">
+      <button type="button" class="nav-tab active" data-tab="dashboard">Dashboard</button>
+      <button type="button" class="nav-tab" data-tab="market">Market</button>
+      <button type="button" class="nav-tab" data-tab="portfolio">Portfolio</button>
+      <button type="button" class="nav-tab" data-tab="bank">Bank</button>
+      <button type="button" class="nav-tab" data-tab="rivals">Rivals</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="speed-bar" role="group" aria-label="Simulation speed">
+        <button type="button" class="speed-btn active" data-speed="0" title="Pause">II</button>
+        <button type="button" class="speed-btn" data-speed="1" title="1x speed">1×</button>
+        <button type="button" class="speed-btn" data-speed="2" title="2x speed">2×</button>
+        <button type="button" class="speed-btn" data-speed="4" title="4x speed">4×</button>
+      </div>
+      <button type="button" id="btn-step" class="btn btn-sm hide-xs" title="Advance 1 month">+1M</button>
+      <button type="button" id="btn-mute" class="btn btn-icon" aria-label="Toggle sound" title="Sound">
+        <svg id="icon-sound-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="icon-sound-off" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Compact KPI Strip -->
+  <section class="kpi-strip" aria-label="Key metrics">
+    <div class="kpi-grid">
+      <div class="kpi-item">
+        <div class="kpi-label">Cash</div>
+        <div id="kpi-cash" class="kpi-value">₹0</div>
+        <div id="kpi-cash-sub" class="kpi-sub">Liquid funds</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Net Worth</div>
+        <div id="kpi-nw" class="kpi-value">₹0</div>
+        <div id="kpi-nw-sub" class="kpi-sub">Goal ₹10 Cr</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Monthly Flow <button type="button" class="tip" data-tip="Rent collected minus maintenance, loan EMIs and property tax paid every month.">?</button></div>
+        <div id="kpi-flow" class="kpi-value">₹0</div>
+        <div id="kpi-flow-sub" class="kpi-sub">+₹0 / −₹0</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Date & Cycle</div>
+        <div id="kpi-date" class="kpi-value">Jan 2026</div>
+        <div id="kpi-cycle" class="kpi-sub">Normal · Yr 1/20</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Goal Progress</div>
+        <div id="kpi-goal-pct" class="kpi-value">0%</div>
+        <div class="progress-track" style="margin-top:4px;"><div id="kpi-goal-bar" class="progress-fill" style="transform:scaleX(0);"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alert Banner (shown only when cash is negative or urgent debt) -->
+  <div id="cash-alert" class="alert-banner hidden" role="alert">
+    <span id="cash-alert-text">Cash is negative. Sell a property or reduce debt before bankruptcy.</span>
+    <button type="button" class="btn btn-sm btn-danger" data-goto="portfolio">Manage Assets</button>
+  </div>
+
+  <!-- Short Tutorial Strip (first steps only) -->
+  <div id="tutorial-bar" class="tutorial-bar hidden">
+    <div class="tutorial-inner">
+      <div class="tutorial-text" id="tutorial-text"></div>
+      <div class="row">
+        <button type="button" id="tut-action" class="btn btn-sm btn-primary">Open</button>
+        <button type="button" id="tut-skip" class="btn btn-sm">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Screen Container -->
+  <main id="view-root"></main>
+
+  <!-- Quiet Footer Utility Bar -->
+  <footer class="utility-footer">
+    <div id="save-status">Autosaved locally</div>
+    <div class="row wrap">
+      <button type="button" id="btn-save-now" class="btn btn-sm">Save Now</button>
+      <button type="button" id="btn-howto-in" class="btn btn-sm">Guide</button>
+      <button type="button" id="btn-menu" class="btn btn-sm">Title</button>
+      <button type="button" id="btn-reset" class="btn btn-sm btn-danger">Reset Game</button>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Mobile sections">
+    <div class="bottom-nav-grid">
+      <button type="button" class="bnav-btn active" data-tab="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>Home</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="market">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+        <span>Market</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="portfolio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span>Owned</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="bank">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
+        <span>Bank</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="rivals">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Rivals</span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- Modal Mount -->
+<div id="modal-root" class="hidden"></div>
+<!-- Toast Stack -->
+<div id="toast-stack" aria-live="polite"></div>
+<!-- Tooltip Popover -->
+<div id="tooltip-pop" class="hidden" role="tooltip"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     STAGE 1: CONSTANTS, INDIAN NUMBER FORMATTING & WEB AUDIO SFX
+     ===================================================================== */
+  var SAVE_KEY = 'realty_rush_save_v1';
+  var BEST_KEY = 'realty_rush_best_v1';
+  var MAX_MONTHS = 240; // 20 years
+  var START_YEAR = 2026;
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  var DIFFICULTIES = {
+    easy: {
+      label: 'Easy',
+      cash: 3200000,        // ₹32 L
+      target: 75000000,     // ₹7.5 Cr
+      starterLoan: 0,
+      eventChance: 0.14,
+      crashSeverity: 0.72,
+      rivalSpeed: 0.65,
+      desc: 'Start with ₹32 L · Goal ₹7.5 Cr · Forgiving markets and fewer surprises'
+    },
+    normal: {
+      label: 'Normal',
+      cash: 2200000,        // ₹22 L
+      target: 100000000,    // ₹10 Cr
+      starterLoan: 0,
+      eventChance: 0.20,
+      crashSeverity: 1.0,
+      rivalSpeed: 1.0,
+      desc: 'Start with ₹22 L · Goal ₹10 Cr · Balanced markets and events'
+    },
+    hard: {
+      label: 'Hard',
+      cash: 1600000,        // ₹16 L
+      target: 100000000,    // ₹10 Cr
+      starterLoan: 450000,  // ₹4.5 L starter loan
+      eventChance: 0.25,
+      crashSeverity: 1.24,
+      rivalSpeed: 1.30,
+      desc: 'Start with ₹16 L (+₹4.5 L loan) · Goal ₹10 Cr · Tough crashes & rivals'
+    }
+  };
+
+  var MARKET_PHASES = {
+    boom:     { label: 'Boom',     monthlyApp:  0.0110, rentMult: 1.15, rate: 0.088, minM: 8,  maxM: 14, color: '#15803d', floorBias: 0.99 },
+    normal:   { label: 'Normal',   monthlyApp:  0.0046, rentMult: 1.00, rate: 0.095, minM: 12, maxM: 22, color: '#0f766e', floorBias: 0.94 },
+    slowdown: { label: 'Slowdown', monthlyApp: -0.0012, rentMult: 0.91, rate: 0.106, minM: 7,  maxM: 13, color: '#b45309', floorBias: 0.89 },
+    crash:    { label: 'Crash',    monthlyApp: -0.0105, rentMult: 0.80, rate: 0.118, minM: 5,  maxM: 9,  color: '#b91c1c', floorBias: 0.83 }
+  };
+
+  var PROPERTY_TYPES = {
+    flat:       { id: 'flat',       label: 'Flat',            minArea: 520,  maxArea: 1450, basePriceSqFt: 3200, yieldMonthly: 0.0056, maintRate: 0.00090, wear: 0.34, desc: 'Steady rental demand, balanced maintenance.' },
+    shop:       { id: 'shop',       label: 'Shop',            minArea: 220,  maxArea: 720,  basePriceSqFt: 5400, yieldMonthly: 0.0076, maintRate: 0.00105, wear: 0.40, desc: 'High commercial rent, sensitive to slowdowns.' },
+    house:      { id: 'house',      label: 'Independent House',minArea: 950, maxArea: 2400, basePriceSqFt: 3600, yieldMonthly: 0.0050, maintRate: 0.00110, wear: 0.44, desc: 'Strong land appreciation with higher upkeep.' },
+    plot:       { id: 'plot',       label: 'Plot',            minArea: 800,  maxArea: 2600, basePriceSqFt: 2200, yieldMonthly: 0.0010, maintRate: 0.00022, wear: 0.05, desc: 'Pure land appreciation. Low rent, very low upkeep.' },
+    commercial: { id: 'commercial', label: 'Small Commercial',minArea: 1200, maxArea: 3200, basePriceSqFt: 5800, yieldMonthly: 0.0082, maintRate: 0.00125, wear: 0.42, desc: 'Big cashflow office/retail building for scaling.' }
+  };
+
+  var UPGRADES = [
+    { id: 'interior', label: 'Modern Interior', costPct: 0.08, minCost: 90000,  months: 2, condBonus: 22, valueBonus: 0.13, rentBonus: 0.16, desc: 'Fresh paint, kitchen & fixtures. Better tenants.' },
+    { id: 'parking',  label: 'Covered Parking', costPct: 0.06, minCost: 75000,  months: 2, condBonus: 6,  valueBonus: 0.10, rentBonus: 0.10, desc: 'High-demand amenity across city hubs.' },
+    { id: 'room',     label: 'Extra Room / Floor', costPct: 0.16, minCost: 220000, months: 4, condBonus: 12, valueBonus: 0.25, rentBonus: 0.28, desc: 'Expands usable area for major rent & value lift.' },
+    { id: 'solar',    label: 'Solar & Backup',  costPct: 0.05, minCost: 65000,  months: 1, condBonus: 8,  valueBonus: 0.07, rentBonus: 0.09, desc: 'Cuts upkeep hassle and attracts reliable tenants.' }
+  ];
+
+  var TENANT_NAMES = [
+    'Aarav Mehta','Priya Nair','Rohan Kulkarni','Neha Verma','Kabir Joshi','Ananya Iyer',
+    'Siddharth Rao','Kavya Menon','Arjun Desai','Meghna Pillai','Varun Kapoor','Riya Ghosh',
+    'Suresh Gupta','Nikhil Sharma','Tanvi Bhat','Harsh Patel','Pooja Sinha','Dev Malhotra',
+    'ByteWorks Studio','GreenLeaf Pharmacy','Metro Dental','Cafe Veranda','Kiran Opticals','Apex Tutors'
+  ];
+
+  var GLOSSARY = {
+    EMI: 'Equated Monthly Instalment: fixed monthly payment covering loan interest plus part of the principal.',
+    Appreciation: 'How fast a property rises (or falls) in market value each year.',
+    Vacancy: 'Months without a tenant. You still pay maintenance and EMI while earning zero rent.',
+    Credit: 'Score from 300 to 900. Higher scores unlock lower loan interest and smaller down payments.',
+    Yield: 'Monthly rent compared to property value. Shops and commercial units earn higher yields than plots.',
+    Condition: 'Physical state (0–100). Low condition lowers rent, scares good tenants and triggers repair costs.'
+  };
+
+  function createLocalityDefs() {
+    return [
+      { id: 'old_city',   name: 'Old City',           desc: 'Dense heritage core. Affordable flats, steady demand, older structures.',    priceIndex: 0.90, baseGrowth: 0.0030, demand: 0.74, risk: 0.28, trend: 0.0002, mapX: 82,  mapY: 94,  color: '#8f6b47', boomBoostMonths: 0 },
+      { id: 'highway',    name: 'Highway Belt',       desc: 'Fast-expanding corridor. Cheap plots with high upside and volatility.',     priceIndex: 0.78, baseGrowth: 0.0056, demand: 0.58, risk: 0.45, trend: 0.0009, mapX: 294, mapY: 168, color: '#b45309', boomBoostMonths: 0 },
+      { id: 'township',   name: 'New Township',       desc: 'Planned family towers. Balanced growth, reliable tenants, moderate price.',  priceIndex: 1.05, baseGrowth: 0.0046, demand: 0.80, risk: 0.20, trend: 0.0004, mapX: 214, mapY: 74,  color: '#0f766e', boomBoostMonths: 0 },
+      { id: 'university', name: 'University Quarter', desc: 'Student & young-pro market. Low vacancy for flats and corner shops.',       priceIndex: 0.98, baseGrowth: 0.0039, demand: 0.86, risk: 0.22, trend: 0.0003, mapX: 138, mapY: 172, color: '#475569', boomBoostMonths: 0 },
+      { id: 'it_hub',     name: 'IT Hub',             desc: 'Tech campuses and offices. High rents, strong boom upside, sharper dips.',  priceIndex: 1.38, baseGrowth: 0.0061, demand: 0.84, risk: 0.36, trend: 0.0008, mapX: 358, mapY: 64,  color: '#1d4ed8', boomBoostMonths: 0 },
+      { id: 'lakeside',   name: 'Lakeside Prime',     desc: 'Luxury waterfront enclave. Expensive entry, strong long-term prestige.',    priceIndex: 1.62, baseGrowth: 0.0053, demand: 0.70, risk: 0.24, trend: 0.0005, mapX: 454, mapY: 132, color: '#0e7490', boomBoostMonths: 0 }
+    ];
+  }
+
+  function formatINR(value, compact) {
+    if (!Number.isFinite(value)) return '₹0';
+    var neg = value < 0;
+    var n = Math.abs(Math.round(value));
+    var sign = neg ? '−' : '';
+    if (compact !== false) {
+      if (n >= 10000000) return sign + '₹' + (n / 10000000).toFixed(n >= 100000000 ? 1 : 2) + ' Cr';
+      if (n >= 100000)   return sign + '₹' + (n / 100000).toFixed(n >= 1000000 ? 1 : 2) + ' L';
+    }
+    return sign + '₹' + n.toLocaleString('en-IN');
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function rand(lo, hi, rng) { return lo + (rng ? rng() : Math.random()) * (hi - lo); }
+  function randInt(lo, hi, rng) { return Math.floor(rand(lo, hi + 1, rng)); }
+  function pick(arr, rng) { return arr[Math.floor((rng ? rng() : Math.random()) * arr.length)]; }
+
+  function calcEMI(principal, annualRate, months) {
+    if (principal <= 0 || months <= 0) return 0;
+    var r = annualRate / 12;
+    if (r <= 0) return principal / months;
+    var factor = Math.pow(1 + r, months);
+    return (principal * r * factor) / (factor - 1);
+  }
+
+  /* Subtle Web Audio synthesizer (works offline, muted toggle) */
+  var audioCtx = null;
+  function playSfx(kind) {
+    if (!state || state.muted || typeof window === 'undefined') return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var now = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (kind === 'cash') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now); osc.stop(now + 0.17);
+      } else if (kind === 'buy') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(360, now);
+        osc.frequency.exponentialRampToValueAtTime(540, now + 0.12);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now); osc.stop(now + 0.23);
+      } else if (kind === 'build') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(130, now + 0.09);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (kind === 'alert') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.setValueAtTime(220, now + 0.09);
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now); osc.stop(now + 0.23);
+      } else if (kind === 'win') {
+        [523.25, 659.25, 783.99, 1046.5].forEach(function (freq, i) {
+          var o = audioCtx.createOscillator();
+          var g = audioCtx.createGain();
+          o.type = 'triangle';
+          o.frequency.value = freq;
+          o.connect(g); g.connect(audioCtx.destination);
+          g.gain.setValueAtTime(0.001, now + i * 0.09);
+          g.gain.linearRampToValueAtTime(0.07, now + i * 0.09 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.38);
+          o.start(now + i * 0.09); o.stop(now + i * 0.09 + 0.4);
+        });
+      }
+    } catch (e) { /* Audio disabled safely */ }
+  }
+
+  /* =====================================================================
+     STAGE 2: STATE CREATION, PROPERTIES, MARKET, LOANS & RIVAL ENGINE
+     ===================================================================== */
+  var state = null;
+  var ui = {
+    tab: 'dashboard',
+    marketLocality: 'all',
+    marketType: 'all',
+    selectedLocality: 'old_city',
+    selectedPropertyId: null,
+    activeModal: null, // { kind, ... }
+    negOfferPct: 92,
+    buyDownPct: 25,
+    buyTenureYears: 10
+  };
+  var tickTimer = null;
+  var lastSavedLabel = 'Autosaved locally';
+
+  function nextId(s, prefix) {
+    s.seq = (s.seq || 1) + 1;
+    return prefix + '_' + s.seq;
+  }
+
+  function getLocality(s, id) {
+    for (var i = 0; i < s.localities.length; i++) if (s.localities[i].id === id) return s.localities[i];
+    return s.localities[0];
+  }
+
+  function getProperty(s, id) {
+    for (var i = 0; i < s.properties.length; i++) if (s.properties[i].id === id) return s.properties[i];
+    return null;
+  }
+
+  function getLoanForProp(s, propId) {
+    for (var i = 0; i < s.loans.length; i++) if (s.loans[i].propertyId === propId) return s.loans[i];
+    return null;
+  }
+
+  function addAlert(s, text, kind) {
+    s.alerts.unshift({ month: s.month, text: text, kind: kind || 'info' });
+    if (s.alerts.length > 26) s.alerts.length = 26;
+  }
+
+  function calcPropertyRentPotential(s, p) {
+    var loc = getLocality(s, p.localityId);
+    var typeDef = PROPERTY_TYPES[p.type];
+    var condFactor = 0.55 + 0.62 * (clamp(p.condition, 0, 100) / 100);
+    var upgMult = 1;
+    for (var i = 0; i < p.upgrades.length; i++) {
+      var u = getUpgradeDef(p.upgrades[i]);
+      if (u) upgMult += u.rentBonus;
+    }
+    var mMult = MARKET_PHASES[s.market.phase].rentMult;
+    var raw = p.value * typeDef.yieldMonthly * (0.76 + loc.demand * 0.48) * condFactor * upgMult * mMult;
+    return Math.max(2500, Math.round(raw / 100) * 100);
+  }
+
+  function getUpgradeDef(id) {
+    for (var i = 0; i < UPGRADES.length; i++) if (UPGRADES[i].id === id) return UPGRADES[i];
+    return null;
+  }
+
+  function calcPropertyMaint(p) {
+    var typeDef = PROPERTY_TYPES[p.type];
+    var condPenalty = p.condition < 45 ? 1.38 : (p.condition < 65 ? 1.16 : 1.0);
+    var solarDisc = p.upgrades.indexOf('solar') !== -1 ? 0.85 : 1.0;
+    return Math.max(800, Math.round((p.value * typeDef.maintRate * condPenalty * solarDisc) / 100) * 100);
+  }
+
+  function calcTotalDebt(s) {
+    var total = 0;
+    for (var i = 0; i < s.loans.length; i++) total += Math.max(0, s.loans[i].remaining);
+    return Math.round(total);
+  }
+
+  function calcAssetsValue(s) {
+    var total = 0;
+    for (var i = 0; i < s.properties.length; i++) total += Math.max(0, s.properties[i].value);
+    return Math.round(total);
+  }
+
+  function calcNetWorth(s) {
+    return Math.round(s.cash + calcAssetsValue(s) - calcTotalDebt(s));
+  }
+
+  function calcCreditTerms(s) {
+    var cs = clamp(s.creditScore, 300, 900);
+    var baseRate = MARKET_PHASES[s.market.phase].rate;
+    var spread = cs >= 800 ? -0.008 : cs >= 740 ? 0 : cs >= 680 ? 0.012 : cs >= 600 ? 0.026 : 0.042;
+    var minDown = cs >= 780 ? 0.20 : cs >= 700 ? 0.25 : cs >= 620 ? 0.30 : 0.38;
+    var maxLtv = 1 - minDown;
+    var eligible = cs >= 420;
+    return { annualRate: clamp(baseRate + spread, 0.068, 0.165), minDown: minDown, maxLtv: maxLtv, eligible: eligible };
+  }
+
+  function generateTenant(s, p, rng) {
+    var loc = getLocality(s, p.localityId);
+    var baseRel = 0.50 + (p.condition / 100) * 0.34 + (loc.demand - 0.65) * 0.22;
+    var rel = clamp(baseRel + rand(-0.14, 0.12, rng), 0.32, 0.98);
+    var pot = calcPropertyRentPotential(s, p);
+    var rent = Math.round((p.askRent > 0 ? p.askRent : pot) / 100) * 100;
+    return {
+      name: pick(TENANT_NAMES, rng),
+      reliability: Math.round(rel * 100),
+      rent: rent,
+      overdueMonths: 0,
+      leaseMonths: randInt(10, 24, rng)
+    };
+  }
+
+  function buildPropTitle(type, locName, area, rng) {
+    if (type === 'flat') return (area < 780 ? '1BHK' : area < 1150 ? '2BHK' : '3BHK') + ' Flat · ' + locName;
+    if (type === 'shop') return pick(['Corner Shop','Retail Unit','Street Shop'], rng) + ' · ' + locName;
+    if (type === 'house') return pick(['Duplex House','Garden Villa','Row House'], rng) + ' · ' + locName;
+    if (type === 'plot') return pick(['Corner Plot','NA Plot','Residential Plot'], rng) + ' · ' + locName;
+    return pick(['Office Floor','Boutique Arcade','Work Studio'], rng) + ' · ' + locName;
+  }
+
+  function generateListing(s, forcedTag, forcedLocId, rng) {
+    var loc = forcedLocId ? getLocality(s, forcedLocId) : pick(s.localities, rng);
+    var types = ['flat','flat','shop','house','plot','commercial'];
+    // Weight smaller deals early so player can always act
+    var early = s.month < 36;
+    if (early) types = ['flat','flat','flat','plot','plot','shop','house'];
+    var type = pick(types, rng);
+    var td = PROPERTY_TYPES[type];
+    var area = Math.round(rand(td.minArea, early ? Math.min(td.maxArea, td.minArea + (td.maxArea - td.minArea) * 0.65) : td.maxArea, rng) / 10) * 10;
+    var condition = type === 'plot' ? 92 : randInt(48, 92, rng);
+    var condMult = 0.72 + (condition / 100) * 0.34;
+    var trueVal = Math.round((area * td.basePriceSqFt * loc.priceIndex * s.market.index * condMult) / 10000) * 10000;
+    trueVal = Math.max(450000, trueVal);
+
+    var r = (rng ? rng() : Math.random());
+    var tag = forcedTag || (r < 0.22 ? 'deal' : r < 0.36 ? 'auction' : r < 0.50 ? 'risky' : r < 0.68 ? 'overpriced' : 'fair');
+    var askMult = tag === 'deal' ? rand(0.79, 0.89, rng)
+                : tag === 'auction' ? rand(0.76, 0.88, rng)
+                : tag === 'risky' ? rand(0.74, 0.86, rng)
+                : tag === 'overpriced' ? rand(1.10, 1.24, rng)
+                : rand(0.95, 1.05, rng);
+    var askPrice = Math.max(380000, Math.round((trueVal * askMult) / 10000) * 10000);
+    var phaseFloor = MARKET_PHASES[s.market.phase].floorBias;
+    var floorMult = tag === 'auction' ? 0.90 : tag === 'overpriced' ? 0.86 : phaseFloor;
+    var sellerFloor = Math.round((askPrice * floorMult) / 10000) * 10000;
+
+    var estProp = { type: type, localityId: loc.id, value: trueVal, condition: condition, upgrades: [], askRent: 0 };
+    var listing = {
+      id: nextId(s, 'lst'),
+      title: buildPropTitle(type, loc.name, area, rng),
+      type: type,
+      localityId: loc.id,
+      areaSqFt: area,
+      trueValue: trueVal,
+      askPrice: askPrice,
+      condition: condition,
+      monthlyMaint: calcPropertyMaint(estProp),
+      estRent: calcPropertyRentPotential(s, estProp),
+      tag: tag,
+      hiddenDefect: tag === 'risky' && (rng ? rng() : Math.random()) < 0.65,
+      expiresInMonths: randInt(tag === 'auction' ? 2 : 3, 7, rng),
+      negotiation: { roundsLeft: 3, lastOffer: null, sellerFloor: sellerFloor, status: 'open', message: '' }
+    };
+    return listing;
+  }
+
+  function refreshListings(s, targetCount, rng) {
+    var desired = targetCount || 8;
+    while (s.marketListings.length < desired) {
+      s.marketListings.push(generateListing(s, null, null, rng));
+    }
+  }
+
+  function createNewGame(difficulty, rng) {
+    var diff = DIFFICULTIES[difficulty] ? difficulty : 'normal';
+    var cfg = DIFFICULTIES[diff];
+    var localities = createLocalityDefs();
+    for (var i = 0; i < localities.length; i++) {
+      localities[i].history = [Number(localities[i].priceIndex.toFixed(3))];
+    }
+
+    var s = {
+      version: 1,
+      seq: 10,
+      started: true,
+      ended: null,
+      endReason: '',
+      difficulty: diff,
+      month: 0,
+      speed: 0,
+      muted: state ? state.muted : false,
+      cash: cfg.cash,
+      targetNetWorth: cfg.target,
+      creditScore: diff === 'hard' ? 700 : 735,
+      market: {
+        phase: 'normal',
+        phaseMonthsLeft: randInt(12, 18, rng),
+        index: 1.0,
+        rate: MARKET_PHASES.normal.rate,
+        history: [1.0]
+      },
+      localities: localities,
+      properties: [],
+      marketListings: [],
+      loans: [],
+      rivals: [
+        { id: 'r1', name: 'Vikram Builders', style: 'aggressive', cash: cfg.cash * 1.15, propValue: 2400000, propertiesCount: 1, netWorth: Math.round(cfg.cash * 1.15 + 2400000), lastAction: 'Watching IT Hub launches' },
+        { id: 'r2', name: 'Meera Estates',   style: 'value',      cash: cfg.cash * 1.05, propValue: 2000000, propertiesCount: 1, netWorth: Math.round(cfg.cash * 1.05 + 2000000), lastAction: 'Hunting undervalued flats' },
+        { id: 'r3', name: 'Apex Capital',    style: 'opportunist',cash: cfg.cash * 1.30, propValue: 2600000, propertiesCount: 1, netWorth: Math.round(cfg.cash * 1.30 + 2600000), lastAction: 'Holding dry powder' }
+      ],
+      activeEvent: null,
+      lastEventMonth: -6,
+      alerts: [],
+      tutorial: { active: true, step: 0, completed: false },
+      stats: {
+        rentCollected: 0, maintPaid: 0, interestPaid: 0,
+        propertiesBought: 1, propertiesSold: 0, flipsProfit: 0,
+        peakNetWorth: 0, eventsHandled: 0, dealsWon: 0, missedEmis: 0,
+        lastMonthIncome: 0, lastMonthExpense: 0, lastMonthNet: 0
+      },
+      netWorthHistory: [],
+      lastTaxMult: 1.0,
+      pendingRentPopup: 0
+    };
+
+    // Starter property: 1BHK Flat in Old City (loan-free on Easy/Normal, small loan on Hard)
+    var starter = {
+      id: 'prop_starter',
+      title: '1BHK Flat · Old City',
+      type: 'flat',
+      localityId: 'old_city',
+      areaSqFt: 580,
+      baseValue: 1850000,
+      value: 1850000,
+      condition: 68,
+      upgrades: [],
+      activeRenovation: null,
+      monthlyMaint: 0,
+      askRent: 0,
+      tenant: null,
+      listedForRent: true,
+      vacantMonths: 0,
+      purchasePrice: 1850000,
+      purchaseMonth: 0,
+      totalRentEarned: 0,
+      totalExpensePaid: 0
+    };
+    starter.monthlyMaint = calcPropertyMaint(starter);
+    starter.askRent = calcPropertyRentPotential(s, starter);
+    starter.tenant = generateTenant(s, starter, rng);
+    s.properties.push(starter);
+
+    if (cfg.starterLoan > 0) {
+      var loanAmt = cfg.starterLoan;
+      var rate = 0.095;
+      var months = 96;
+      s.loans.push({
+        id: nextId(s, 'ln'),
+        propertyId: starter.id,
+        propertyTitle: starter.title,
+        principal: loanAmt,
+        remaining: loanAmt,
+        annualRate: rate,
+        tenureMonths: months,
+        remainingMonths: months,
+        emi: Math.round(calcEMI(loanAmt, rate, months)),
+        missedEmis: 0
+      });
+    }
+
+    s.stats.peakNetWorth = calcNetWorth(s);
+    s.netWorthHistory.push(s.stats.peakNetWorth);
+
+    // Seed initial market with at least 1 clear deal & 1 auction
+    s.marketListings.push(generateListing(s, 'deal', 'township', rng));
+    s.marketListings.push(generateListing(s, 'auction', 'highway', rng));
+    s.marketListings.push(generateListing(s, 'fair', 'university', rng));
+    refreshListings(s, 8, rng);
+
+    addAlert(s, 'Empire started with 1BHK Flat in Old City and ' + formatINR(s.cash) + ' cash.', 'good');
+    return s;
+  }
+
+  /* =====================================================================
+     STAGE 3: EVENTS, NEGOTIATION, BUY/SELL, RENOVATE & LOAN ACTIONS
+     ===================================================================== */
+  var EVENT_POOL = [
+    function (s) {
+      var loc = pick(s.localities);
+      if (loc.id === 'old_city') loc = getLocality(s, 'highway');
+      return {
+        id: 'metro_' + s.month, category: 'Infrastructure',
+        title: 'New Metro Line Announced: ' + loc.name,
+        body: 'City planners confirmed a metro extension touching ' + loc.name + '. Early land demand is surging, though prices will jump quickly.',
+        choices: [
+          { label: 'Sponsor local ad banner', detail: 'Pay ₹60,000 · +demand & boost rental interest in your portfolio', apply: function (st) {
+            if (st.cash >= 60000) st.cash -= 60000;
+            loc.boomBoostMonths += 14; loc.demand = clamp(loc.demand + 0.08, 0.4, 0.98);
+            st.marketListings.unshift(generateListing(st, 'deal', loc.id));
+            return loc.name + ' boom triggered and a fresh deal appeared!';
+          }},
+          { label: 'Scout & list fresh deal', detail: 'Free · Unlocks a pre-boom listing in ' + loc.name, apply: function (st) {
+            loc.boomBoostMonths += 12; loc.demand = clamp(loc.demand + 0.05, 0.4, 0.98);
+            st.marketListings.unshift(generateListing(st, 'fair', loc.id));
+            return 'Metro hype started in ' + loc.name + '. Check the Market tab.';
+          }}
+        ]
+      };
+    },
+    function (s) {
+      if (s.properties.length === 0) return null;
+      var p = pick(s.properties);
+      if (p.type === 'plot') return null;
+      return {
+        id: 'leak_' + s.month, category: 'Maintenance',
+        title: 'Water Leak at ' + p.title,
+        body: 'A burst pipe is damaging walls and upsetting your tenant. Acting fast protects rent and condition.',
+        choices: [
+          { label: 'Full plumbing overhaul', detail: 'Pay ₹55,000 · +10 condition, happy tenant', apply: function (st) {
+            st.cash -= 55000; p.condition = clamp(p.condition + 10, 0, 100);
+            if (p.tenant) p.tenant.reliability = clamp(p.tenant.reliability + 6, 30, 99);
+            return 'Repaired cleanly. Condition improved to ' + Math.round(p.condition) + '.';
+          }},
+          { label: 'Temporary patch job', detail: 'Pay ₹18,000 · −4 condition, keeps cash safe', apply: function (st) {
+            st.cash -= 18000; p.condition = clamp(p.condition - 4, 0, 100);
+            return 'Quick patch applied; watch condition on ' + p.title + '.';
+          }},
+          { label: 'Delay repairs', detail: 'Free · −14 condition, tenant may leave', apply: function (st) {
+            p.condition = clamp(p.condition - 14, 0, 100);
+            if (p.tenant && Math.random() < 0.55) { p.tenant = null; return 'Tenant moved out due to the leak.'; }
+            return 'Damage worsened. Condition dropped to ' + Math.round(p.condition) + '.';
+          }}
+        ]
+      };
+    },
+    function () {
+      return {
+        id: 'tax_' + Math.random(), category: 'Policy',
+        title: 'Municipal Property Tax Revision',
+        body: 'The civic body revised annual property tax rates across commercial and residential zones.',
+        choices: [
+          { label: 'Pay annual rebate upfront', detail: 'Pay ₹75,000 · Locks lower tax multiplier for 2 years', apply: function (st) {
+            st.cash -= 75000; st.lastTaxMult = 0.88;
+            return 'Rebate locked in. Monthly expenses trimmed slightly.';
+          }},
+          { label: 'Accept standard revision', detail: 'Free · Maintenance rises ~10%', apply: function (st) {
+            st.lastTaxMult = 1.10;
+            return 'Standard tax revision applied across properties.';
+          }}
+        ]
+      };
+    },
+    function (s) {
+      if (s.properties.length === 0) return null;
+      var p = pick(s.properties);
+      return {
+        id: 'dispute_' + s.month, category: 'Legal',
+        title: 'Boundary / Title Dispute on ' + p.title,
+        body: 'A neighbouring claimant filed a surprise notice over the parcel documents.',
+        choices: [
+          { label: 'Hire top property lawyer', detail: 'Pay ₹1.4 L · Clears title fast, +3% value trust', apply: function (st) {
+            st.cash -= 140000; p.value = Math.round(p.value * 1.03);
+            return 'Dispute settled cleanly with verified paperwork.';
+          }},
+          { label: 'Mediate locally', detail: 'Pay ₹45,000 · 60% clean settle, 40% value dip (−6%)', apply: function (st) {
+            st.cash -= 45000;
+            if (Math.random() < 0.6) return 'Mediation succeeded at low cost!';
+            p.value = Math.round(p.value * 0.94);
+            return 'Lingering paperwork slowed market value by 6%.';
+          }}
+        ]
+      };
+    },
+    function () {
+      return {
+        id: 'fraud_' + Math.random(), category: 'Market Risk',
+        title: 'Builder Fraud Headlines Hit City',
+        body: 'A major developer stalled handover on several towers. Buyers are cautious and credit checks tightened.',
+        choices: [
+          { label: 'Run strict title audits', detail: 'Pay ₹40,000 · Protects credit (+15) & shields deals', apply: function (st) {
+            st.cash -= 40000; st.creditScore = clamp(st.creditScore + 15, 300, 900);
+            st.marketListings.unshift(generateListing(st, 'auction'));
+            return 'Audit protected your reputation. A distressed auction appeared!';
+          }},
+          { label: 'Stay on sidelines', detail: 'Free · Brief market dip, −10 credit sentiment', apply: function (st) {
+            st.market.index = Math.max(0.70, st.market.index * 0.97);
+            st.creditScore = clamp(st.creditScore - 10, 300, 900);
+            return 'Market cooled slightly; good bargains may show up soon.';
+          }}
+        ]
+      };
+    },
+    function (s) {
+      return {
+        id: 'festival_' + s.month, category: 'Demand',
+        title: 'Festival Season Demand Surge',
+        body: 'Family buyers and retailers are rushing for ready-to-move properties ahead of the festival quarter.',
+        choices: [
+          { label: 'Boost rent offers', detail: 'Free · Immediately lifts active rents +8% for demand spike', apply: function (st) {
+            var count = 0;
+            for (var i = 0; i < st.properties.length; i++) {
+              if (st.properties[i].tenant) { st.properties[i].tenant.rent = Math.round(st.properties[i].tenant.rent * 1.08 / 100) * 100; count++; }
+            }
+            return count > 0 ? 'Raised rent on ' + count + ' occupied properties by 8%.' : 'Demand surged across the market.';
+          }},
+          { label: 'Sell-side window', detail: 'Free · +3% appreciation bump across all localities', apply: function (st) {
+            for (var i = 0; i < st.localities.length; i++) st.localities[i].priceIndex *= 1.03;
+            for (var j = 0; j < st.properties.length; j++) st.properties[j].value = Math.round(st.properties[j].value * 1.03);
+            return 'Festival demand pushed property values up 3%!';
+          }}
+        ]
+      };
+    },
+    function (s) {
+      var it = getLocality(s, 'it_hub');
+      return {
+        id: 'techpark_' + s.month, category: 'Boom',
+        title: 'Global Tech Campus Opens in IT Hub',
+        body: 'Over 8,000 engineers are relocating near the IT Hub over the next year.',
+        choices: [
+          { label: 'Lock an early lead', detail: 'Free · IT Hub boom + discounted shop/flat alert', apply: function (st) {
+            it.boomBoostMonths += 10; it.demand = clamp(it.demand + 0.08, 0.4, 0.99);
+            st.marketListings.unshift(generateListing(st, 'deal', 'it_hub'));
+            return 'IT Hub rental demand spiked. Check the Market deals.';
+          }},
+          { label: 'Focus on steady yields', detail: 'Free · +18 Credit score from conservative positioning', apply: function (st) {
+            it.boomBoostMonths += 8;
+            st.creditScore = clamp(st.creditScore + 18, 300, 900);
+            return 'Conservative profile lifted credit score to ' + st.creditScore + '.';
+          }}
+        ]
+      };
+    },
+    function () {
+      return {
+        id: 'rbi_' + Math.random(), category: 'Interest Rates',
+        title: 'Central Bank Cuts Lending Rate',
+        body: 'Banks are revising floating home and commercial loan rates downward by 0.6%.',
+        choices: [
+          { label: 'Refinance existing loans', detail: 'Pay ₹25,000 · Lowers interest on all loans by 0.6%', apply: function (st) {
+            st.cash -= 25000;
+            for (var i = 0; i < st.loans.length; i++) {
+              var ln = st.loans[i];
+              ln.annualRate = Math.max(0.068, ln.annualRate - 0.006);
+              ln.emi = Math.round(calcEMI(ln.remaining, ln.annualRate, Math.max(1, ln.remainingMonths)));
+            }
+            return 'Refinancing cut your monthly EMIs across ' + st.loans.length + ' loans.';
+          }},
+          { label: 'Save cash for down payments', detail: 'Free · Skip fee, keep rate unchanged', apply: function (st) {
+            return 'Skipped refinancing to preserve cash liquidity.';
+          }}
+        ]
+      };
+    }
+  ];
+
+  function maybeTriggerEvent(s, rng) {
+    if (s.activeEvent || s.ended) return;
+    if (s.month < 3) return;
+    if (s.month - s.lastEventMonth < 5) return;
+    var chance = DIFFICULTIES[s.difficulty].eventChance;
+    if ((rng ? rng() : Math.random()) > chance) return;
+    var maker = pick(EVENT_POOL, rng);
+    var ev = maker(s);
+    if (!ev) return;
+    s.activeEvent = ev;
+    s.lastEventMonth = s.month;
+    s.speed = 0; // auto pause on decision
+    playSfx('alert');
+  }
+
+  function resolveEventChoice(s, choiceIdx) {
+    if (!s.activeEvent) return '';
+    var ch = s.activeEvent.choices[choiceIdx];
+    if (!ch) return '';
+    var msg = ch.apply(s) || 'Decision applied.';
+    addAlert(s, s.activeEvent.title + ' — ' + msg, 'info');
+    s.activeEvent = null;
+    s.stats.eventsHandled++;
+    if (s.cash < 0 && s.properties.length === 0) checkEndConditions(s);
+    return msg;
+  }
+
+  function negotiateListing(s, listingId, offerPrice) {
+    var idx = -1;
+    for (var i = 0; i < s.marketListings.length; i++) if (s.marketListings[i].id === listingId) idx = i;
+    if (idx === -1) return { status: 'gone', message: 'Listing is no longer available.' };
+    var l = s.marketListings[idx];
+    var neg = l.negotiation;
+    var offer = Math.round(offerPrice / 10000) * 10000;
+    neg.lastOffer = offer;
+
+    if (offer >= neg.sellerFloor) {
+      neg.status = 'accepted';
+      neg.message = 'Deal! Seller accepted your offer of ' + formatINR(offer) + '.';
+      l.askPrice = offer;
+      return { status: 'accepted', agreedPrice: offer, message: neg.message };
+    }
+    neg.roundsLeft--;
+    if (offer < l.askPrice * 0.72 || neg.roundsLeft <= 0) {
+      neg.status = 'rejected';
+      neg.message = 'Seller rejected the offer and ended talks.';
+      return { status: 'rejected', message: neg.message };
+    }
+    var counter = Math.round(((neg.sellerFloor + Math.max(offer, neg.sellerFloor * 0.94)) * 0.52) / 10000) * 10000;
+    counter = clamp(counter, neg.sellerFloor, l.askPrice);
+    l.askPrice = counter;
+    neg.status = 'counter';
+    neg.message = 'Seller countered at ' + formatINR(counter) + ' (' + neg.roundsLeft + ' rounds left).';
+    return { status: 'counter', counterPrice: counter, message: neg.message };
+  }
+
+  function buyListing(s, listingId, downPct, tenureYears) {
+    var idx = -1;
+    for (var i = 0; i < s.marketListings.length; i++) if (s.marketListings[i].id === listingId) idx = i;
+    if (idx === -1) return { ok: false, message: 'A rival already bought that property.' };
+    var l = s.marketListings[idx];
+    var price = l.askPrice;
+    var terms = calcCreditTerms(s);
+    var useLoan = downPct < 100;
+    var dp = useLoan ? Math.round(price * Math.max(terms.minDown, downPct / 100)) : price;
+    var regFee = Math.round(price * 0.04); // stamp duty & registration 4%
+    var totalUpfront = dp + regFee;
+    if (useLoan && !terms.eligible) return { ok: false, message: 'Credit score too low for a new loan.' };
+    if (s.cash < totalUpfront) return { ok: false, message: 'Need ' + formatINR(totalUpfront) + ' upfront (includes 4% stamp duty).' };
+
+    s.cash -= totalUpfront;
+    var actualVal = l.hiddenDefect ? Math.round(l.trueValue * 0.87) : l.trueValue;
+    var actualCond = l.hiddenDefect ? Math.max(30, l.condition - 18) : l.condition;
+
+    var prop = {
+      id: nextId(s, 'prop'),
+      title: l.title,
+      type: l.type,
+      localityId: l.localityId,
+      areaSqFt: l.areaSqFt,
+      baseValue: actualVal,
+      value: actualVal,
+      condition: actualCond,
+      upgrades: [],
+      activeRenovation: null,
+      monthlyMaint: 0,
+      askRent: 0,
+      tenant: null,
+      listedForRent: true,
+      vacantMonths: 0,
+      purchasePrice: price,
+      purchaseMonth: s.month,
+      totalRentEarned: 0,
+      totalExpensePaid: regFee
+    };
+    prop.monthlyMaint = calcPropertyMaint(prop);
+    prop.askRent = calcPropertyRentPotential(s, prop);
+    s.properties.push(prop);
+    s.marketListings.splice(idx, 1);
+    s.stats.propertiesBought++;
+    if (l.tag === 'deal' || l.tag === 'auction' || l.negotiation.status === 'accepted') s.stats.dealsWon++;
+
+    if (useLoan) {
+      var loanAmt = price - dp;
+      var months = Math.max(24, Math.min(240, tenureYears * 12));
+      var emi = Math.round(calcEMI(loanAmt, terms.annualRate, months));
+      s.loans.push({
+        id: nextId(s, 'ln'),
+        propertyId: prop.id,
+        propertyTitle: prop.title,
+        principal: loanAmt,
+        remaining: loanAmt,
+        annualRate: terms.annualRate,
+        tenureMonths: months,
+        remainingMonths: months,
+        emi: emi,
+        missedEmis: 0
+      });
+    }
+
+    if (s.tutorial && s.tutorial.active && s.tutorial.step === 1) s.tutorial.step = 2;
+    var msg = 'Bought ' + prop.title + ' for ' + formatINR(price) + (l.hiddenDefect ? ' (surprise defect found! −18 cond)' : '.');
+    addAlert(s, msg, l.hiddenDefect ? 'warn' : 'good');
+    playSfx('buy');
+    return { ok: true, property: prop, message: msg };
+  }
+
+  function sellProperty(s, propId) {
+    var idx = -1;
+    for (var i = 0; i < s.properties.length; i++) if (s.properties[i].id === propId) idx = i;
+    if (idx === -1) return { ok: false, message: 'Property not found.' };
+    var p = s.properties[idx];
+    var brokerage = Math.round(p.value * 0.02);
+    var saleNet = p.value - brokerage;
+    var loan = getLoanForProp(s, p.id);
+    var payoff = loan ? loan.remaining : 0;
+    var cashDelta = saleNet - payoff;
+    s.cash += cashDelta;
+    if (loan) {
+      s.loans = s.loans.filter(function (x) { return x.id !== loan.id; });
+    }
+    var profit = saleNet - p.purchasePrice;
+    s.stats.propertiesSold++;
+    s.stats.flipsProfit += profit;
+    s.properties.splice(idx, 1);
+    var msg = 'Sold ' + p.title + ' · Net cash ' + formatINR(cashDelta) + ' (' + (profit >= 0 ? '+' : '') + formatINR(profit) + ' vs purchase).';
+    addAlert(s, msg, profit >= 0 ? 'good' : 'warn');
+    playSfx('cash');
+    return { ok: true, cashDelta: cashDelta, profit: profit, message: msg };
+  }
+
+  function startRenovation(s, propId, upgradeId) {
+    var p = getProperty(s, propId);
+    if (!p) return { ok: false, message: 'Property not found.' };
+    if (p.activeRenovation) return { ok: false, message: 'Renovation already in progress.' };
+    if (p.type === 'plot' && upgradeId !== 'solar') return { ok: false, message: 'Empty plots cannot take building interiors yet.' };
+    if (upgradeId === 'repair') {
+      var repairCost = Math.max(25000, Math.round((100 - p.condition) * p.value * 0.0012 / 1000) * 1000);
+      if (p.condition >= 98) return { ok: false, message: 'Property is already in top shape.' };
+      if (s.cash < repairCost) return { ok: false, message: 'Need ' + formatINR(repairCost) + ' for full repair.' };
+      s.cash -= repairCost;
+      p.totalExpensePaid += repairCost;
+      p.activeRenovation = { id: 'repair', name: 'Full Restoration', monthsLeft: 1, cost: repairCost, condBonus: 100 - p.condition, valueBonus: 0.04, rentBonus: 0 };
+      playSfx('build');
+      addAlert(s, 'Started restoration on ' + p.title + ' (' + formatINR(repairCost) + ', 1 mo).', 'info');
+      return { ok: true, message: 'Restoration started (1 month).' };
+    }
+    var u = getUpgradeDef(upgradeId);
+    if (!u) return { ok: false, message: 'Invalid upgrade.' };
+    if (p.upgrades.indexOf(u.id) !== -1) return { ok: false, message: 'Upgrade already installed.' };
+    var cost = Math.max(u.minCost, Math.round(p.value * u.costPct / 10000) * 10000);
+    if (s.cash < cost) return { ok: false, message: 'Need ' + formatINR(cost) + ' for ' + u.label + '.' };
+    s.cash -= cost;
+    p.totalExpensePaid += cost;
+    p.activeRenovation = { id: u.id, name: u.label, monthsLeft: u.months, cost: cost, condBonus: u.condBonus, valueBonus: u.valueBonus, rentBonus: u.rentBonus };
+    if (s.tutorial && s.tutorial.active && s.tutorial.step === 2) s.tutorial.step = 3;
+    playSfx('build');
+    addAlert(s, 'Started ' + u.label + ' on ' + p.title + ' (' + u.months + ' mo).', 'info');
+    return { ok: true, message: u.label + ' started (' + u.months + ' months).' };
+  }
+
+  function prepayLoan(s, loanId, amount) {
+    var ln = null;
+    for (var i = 0; i < s.loans.length; i++) if (s.loans[i].id === loanId) ln = s.loans[i];
+    if (!ln) return { ok: false, message: 'Loan not found.' };
+    var pay = Math.min(amount, ln.remaining, s.cash);
+    if (pay <= 0) return { ok: false, message: 'Insufficient cash.' };
+    s.cash -= pay;
+    ln.remaining = Math.max(0, Math.round(ln.remaining - pay));
+    if (ln.remaining <= 500) {
+      s.loans = s.loans.filter(function (x) { return x.id !== ln.id; });
+      s.creditScore = clamp(s.creditScore + 22, 300, 900);
+      addAlert(s, 'Paid off loan on ' + ln.propertyTitle + '! Credit score +22.', 'good');
+      playSfx('win');
+      return { ok: true, message: 'Loan closed! Credit score jumped.' };
+    }
+    ln.emi = Math.round(calcEMI(ln.remaining, ln.annualRate, Math.max(1, ln.remainingMonths)));
+    playSfx('cash');
+    return { ok: true, message: 'Prepaid ' + formatINR(pay) + '. New EMI ' + formatINR(ln.emi) + '.' };
+  }
+
+  function takeTopUpLoan(s, propId, amount) {
+    var p = getProperty(s, propId);
+    if (!p) return { ok: false, message: 'Property not found.' };
+    if (getLoanForProp(s, propId)) return { ok: false, message: 'Property already has an active loan.' };
+    var terms = calcCreditTerms(s);
+    if (!terms.eligible) return { ok: false, message: 'Credit score below 420. Repay debts first.' };
+    var maxLoan = Math.round(p.value * terms.maxLtv);
+    var amt = Math.min(Math.round(amount), maxLoan);
+    if (amt < 100000) return { ok: false, message: 'Minimum loan is ₹1 L.' };
+    s.cash += amt;
+    var months = 120;
+    s.loans.push({
+      id: nextId(s, 'ln'),
+      propertyId: p.id,
+      propertyTitle: p.title,
+      principal: amt,
+      remaining: amt,
+      annualRate: terms.annualRate,
+      tenureMonths: months,
+      remainingMonths: months,
+      emi: Math.round(calcEMI(amt, terms.annualRate, months)),
+      missedEmis: 0
+    });
+    addAlert(s, 'Took ' + formatINR(amt) + ' loan against ' + p.title + '.', 'info');
+    playSfx('buy');
+    return { ok: true, message: 'Disbursed ' + formatINR(amt) + '.' };
+  }
+
+  /* =====================================================================
+     STAGE 4: MONTHLY SIMULATION TICK, RIVALS & END CHECKS
+     ===================================================================== */
+  function advanceMarketCycle(s, rng) {
+    var m = s.market;
+    m.phaseMonthsLeft--;
+    if (m.phaseMonthsLeft <= 0) {
+      var r = (rng ? rng() : Math.random());
+      var next = 'normal';
+      if (m.phase === 'normal') next = r < 0.34 ? 'boom' : r < 0.68 ? 'slowdown' : 'crash';
+      else if (m.phase === 'boom') next = r < 0.55 ? 'normal' : 'slowdown';
+      else if (m.phase === 'slowdown') next = r < 0.50 ? 'normal' : r < 0.78 ? 'crash' : 'boom';
+      else next = r < 0.65 ? 'slowdown' : 'normal';
+      m.phase = next;
+      var def = MARKET_PHASES[next];
+      m.phaseMonthsLeft = randInt(def.minM, def.maxM, rng);
+      m.rate = def.rate;
+      addAlert(s, 'Market shifted to ' + def.label + ' phase (rates ~' + (def.rate * 100).toFixed(1) + '%).', next === 'boom' ? 'good' : next === 'crash' ? 'bad' : 'warn');
+    }
+
+    var pDef = MARKET_PHASES[m.phase];
+    var sev = m.phase === 'crash' ? DIFFICULTIES[s.difficulty].crashSeverity : 1;
+    var delta = pDef.monthlyApp * sev + rand(-0.0045, 0.0045, rng);
+    m.index = clamp(m.index * (1 + delta), 0.62, 2.85);
+    m.history.push(Number(m.index.toFixed(3)));
+    if (m.history.length > 60) m.history.shift();
+
+    // Update each locality independently
+    for (var i = 0; i < s.localities.length; i++) {
+      var loc = s.localities[i];
+      var boost = loc.boomBoostMonths > 0 ? 0.0085 : 0;
+      if (loc.boomBoostMonths > 0) loc.boomBoostMonths--;
+      loc.trend = clamp(loc.trend * 0.90 + rand(-0.0022, 0.0025, rng), -0.004, 0.005);
+      var locDelta = loc.baseGrowth + boost + loc.trend + (m.phase === 'boom' ? 0.0038 : m.phase === 'crash' ? -0.0058 * sev : 0);
+      loc.priceIndex = clamp(loc.priceIndex * (1 + locDelta), 0.55, 4.4);
+      loc.history.push(Number(loc.priceIndex.toFixed(3)));
+      if (loc.history.length > 36) loc.history.shift();
+    }
+  }
+
+  function stepRivals(s, rng) {
+    var rs = DIFFICULTIES[s.difficulty].rivalSpeed;
+    for (var i = 0; i < s.rivals.length; i++) {
+      var rv = s.rivals[i];
+      // Passive appreciation & rent
+      var growth = (MARKET_PHASES[s.market.phase].monthlyApp * 0.8 + 0.0042) * (0.9 + rs * 0.12);
+      rv.propValue = Math.max(800000, Math.round(rv.propValue * (1 + growth)));
+      rv.cash = Math.round(rv.cash + rv.propValue * 0.0028 * rs);
+
+      // Chance to snatch a good market listing!
+      if (s.marketListings.length > 3 && (rng ? rng() : Math.random()) < 0.11 * rs) {
+        var bestIdx = -1;
+        for (var j = 0; j < s.marketListings.length; j++) {
+          var l = s.marketListings[j];
+          var wants = (rv.style === 'value' && (l.tag === 'deal' || l.tag === 'auction')) ||
+                      (rv.style === 'aggressive' && l.askPrice <= rv.cash * 1.4) ||
+                      (rv.style === 'opportunist' && s.market.phase !== 'boom' && l.tag === 'deal');
+          if (wants && l.askPrice * 0.35 <= rv.cash) { bestIdx = j; break; }
+        }
+        if (bestIdx !== -1) {
+          var grabbed = s.marketListings.splice(bestIdx, 1)[0];
+          rv.cash = Math.max(0, Math.round(rv.cash - grabbed.askPrice * 0.35));
+          rv.propValue += grabbed.trueValue;
+          rv.propertiesCount++;
+          rv.lastAction = 'Bought ' + grabbed.title;
+          addAlert(s, rv.name + ' snapped up ' + grabbed.title + '!', 'warn');
+        }
+      }
+      rv.netWorth = Math.round(rv.cash + rv.propValue);
+    }
+  }
+
+  function checkEndConditions(s) {
+    var nw = calcNetWorth(s);
+    if (nw >= s.targetNetWorth) {
+      s.ended = 'win';
+      s.speed = 0;
+      s.endReason = 'You reached ' + formatINR(nw) + ' and built a landmark real estate empire in ' + (s.month / 12).toFixed(1) + ' years!';
+      saveBestScore(nw);
+      playSfx('win');
+      return true;
+    }
+    if (s.cash < 0 && s.properties.length === 0) {
+      s.ended = 'bankrupt';
+      s.speed = 0;
+      s.endReason = 'Your cash fell below zero with no properties left to sell.';
+      saveBestScore(s.stats.peakNetWorth);
+      playSfx('alert');
+      return true;
+    }
+    if (s.month >= MAX_MONTHS) {
+      s.ended = nw >= s.targetNetWorth ? 'win' : 'timeout';
+      s.speed = 0;
+      s.endReason = '20 years have passed. Final net worth: ' + formatINR(nw) + ' vs target ' + formatINR(s.targetNetWorth) + '.';
+      saveBestScore(Math.max(nw, s.stats.peakNetWorth));
+      return true;
+    }
+    return false;
+  }
+
+  function stepMonth(s, rng) {
+    if (!s || s.ended || s.activeEvent) return null;
+    s.month++;
+    advanceMarketCycle(s, rng);
+
+    var monthRent = 0;
+    var monthMaint = 0;
+    var monthEmi = 0;
+    var sev = s.market.phase === 'crash' ? DIFFICULTIES[s.difficulty].crashSeverity : 1;
+
+    // 1. Update owned properties, renovations, tenants & rent
+    for (var i = 0; i < s.properties.length; i++) {
+      var p = s.properties[i];
+      var loc = getLocality(s, p.localityId);
+      var td = PROPERTY_TYPES[p.type];
+      var locGrowth = loc.baseGrowth + (loc.boomBoostMonths > 0 ? 0.0085 : 0) + loc.trend + (s.market.phase === 'boom' ? 0.004 : s.market.phase === 'crash' ? -0.0055 * sev : 0);
+      p.value = Math.max(Math.round(p.baseValue * 0.48), Math.round(p.value * (1 + locGrowth)));
+
+      // Active renovation progress
+      if (p.activeRenovation) {
+        p.activeRenovation.monthsLeft--;
+        if (p.activeRenovation.monthsLeft <= 0) {
+          var ren = p.activeRenovation;
+          if (ren.id !== 'repair' && p.upgrades.indexOf(ren.id) === -1) p.upgrades.push(ren.id);
+          p.condition = clamp(p.condition + ren.condBonus, 0, 100);
+          p.value = Math.round(p.value * (1 + ren.valueBonus));
+          p.askRent = calcPropertyRentPotential(s, p);
+          if (p.tenant) p.tenant.rent = Math.max(p.tenant.rent, Math.round(p.askRent * 0.96 / 100) * 100);
+          p.activeRenovation = null;
+          addAlert(s, ren.name + ' finished on ' + p.title + '! Value & rent upgraded.', 'good');
+        }
+      } else {
+        // Gentle physical wear
+        var extraWear = p.tenant && p.tenant.reliability < 55 ? 0.35 : 0;
+        p.condition = clamp(p.condition - (td.wear + extraWear), 15, 100);
+      }
+
+      // Maintenance & tax
+      var maint = Math.round(calcPropertyMaint(p) * (s.lastTaxMult || 1));
+      p.monthlyMaint = maint;
+      monthMaint += maint;
+      p.totalExpensePaid += maint;
+
+      // Tenant lifecycle & rent
+      if (p.tenant) {
+        p.tenant.leaseMonths--;
+        var relProb = p.tenant.reliability / 100;
+        var roll = rng ? rng() : Math.random();
+        if (roll < relProb + 0.08) {
+          var paid = p.tenant.rent;
+          monthRent += paid;
+          p.totalRentEarned += paid;
+          p.tenant.overdueMonths = 0;
+        } else if (roll < 0.95) {
+          p.tenant.overdueMonths++;
+          if (p.tenant.overdueMonths >= 2) {
+            addAlert(s, p.tenant.name + ' missed rent twice at ' + p.title + ' and vacated.', 'warn');
+            p.tenant = null;
+          }
+        } else {
+          // Rare tenant damage
+          p.condition = clamp(p.condition - 8, 15, 100);
+          addAlert(s, 'Tenant caused minor damage at ' + p.title + ' (−8 cond).', 'warn');
+        }
+        if (p.tenant && p.tenant.leaseMonths <= 0) {
+          if ((rng ? rng() : Math.random()) < 0.65) {
+            p.tenant.leaseMonths = randInt(12, 24, rng);
+            p.tenant.rent = Math.round(calcPropertyRentPotential(s, p) / 100) * 100;
+          } else {
+            p.tenant = null;
+          }
+        }
+      } else if (p.listedForRent && !p.activeRenovation) {
+        p.vacantMonths++;
+        var fillChance = clamp(0.18 + loc.demand * 0.42 + (p.condition / 100) * 0.22 - (p.askRent > calcPropertyRentPotential(s, p) * 1.15 ? 0.35 : 0), 0.08, 0.85);
+        if ((rng ? rng() : Math.random()) < fillChance) {
+          p.tenant = generateTenant(s, p, rng);
+          p.vacantMonths = 0;
+        }
+      }
+    }
+
+    // 2. Loan EMIs & credit score checks
+    var seizedIds = [];
+    for (var k = 0; k < s.loans.length; k++) {
+      var ln = s.loans[k];
+      var interest = Math.round(ln.remaining * (ln.annualRate / 12));
+      var due = Math.min(ln.emi, ln.remaining + interest);
+      s.stats.interestPaid += interest;
+      if (s.cash + monthRent - monthMaint - monthEmi >= due) {
+        monthEmi += due;
+        var princPaid = Math.max(0, due - interest);
+        ln.remaining = Math.max(0, Math.round(ln.remaining - princPaid));
+        ln.remainingMonths = Math.max(0, ln.remainingMonths - 1);
+        ln.missedEmis = 0;
+        s.creditScore = clamp(s.creditScore + 1.5, 300, 900);
+      } else {
+        // Shortfall: charge penalty & hurt credit
+        ln.remaining = Math.round(ln.remaining + interest * 1.015);
+        ln.missedEmis++;
+        s.stats.missedEmis++;
+        s.creditScore = clamp(s.creditScore - 35, 300, 900);
+        addAlert(s, 'Missed EMI on ' + ln.propertyTitle + ' (' + ln.missedEmis + '/3 before seizure)!', 'bad');
+        if (ln.missedEmis >= 3) seizedIds.push(ln.propertyId);
+      }
+    }
+
+    // Remove fully paid loans
+    s.loans = s.loans.filter(function (ln) {
+      if (ln.remaining <= 500) {
+        addAlert(s, 'Loan paid off on ' + ln.propertyTitle + '! Credit boosted.', 'good');
+        s.creditScore = clamp(s.creditScore + 18, 300, 900);
+        return false;
+      }
+      return true;
+    });
+
+    // Apply bank seizures
+    for (var sz = 0; sz < seizedIds.length; sz++) {
+      var spId = seizedIds[sz];
+      var sp = getProperty(s, spId);
+      if (sp) {
+        s.properties = s.properties.filter(function (x) { return x.id !== spId; });
+        s.loans = s.loans.filter(function (x) { return x.propertyId !== spId; });
+        addAlert(s, 'Bank seized ' + sp.title + ' after 3 missed EMIs!', 'bad');
+      }
+    }
+
+    // 3. Apply monthly cash delta
+    var netDelta = monthRent - monthMaint - monthEmi;
+    s.cash = Math.round(s.cash + netDelta);
+    s.stats.rentCollected += monthRent;
+    s.stats.maintPaid += monthMaint;
+    s.stats.lastMonthIncome = monthRent;
+    s.stats.lastMonthExpense = monthMaint + monthEmi;
+    s.stats.lastMonthNet = netDelta;
+    s.pendingRentPopup = netDelta;
+
+    // 4. Rotate market listings & let rivals act
+    for (var m = s.marketListings.length - 1; m >= 0; m--) {
+      s.marketListings[m].expiresInMonths--;
+      if (s.marketListings[m].expiresInMonths <= 0) s.marketListings.splice(m, 1);
+    }
+    stepRivals(s, rng);
+    refreshListings(s, 8, rng);
+
+    // 5. Track net worth history & events
+    var nw = calcNetWorth(s);
+    if (nw > s.stats.peakNetWorth) s.stats.peakNetWorth = nw;
+    s.netWorthHistory.push(nw);
+    if (s.netWorthHistory.length > 60) s.netWorthHistory.shift();
+
+    // Advance gentle tutorial steps automatically when achieved
+    if (s.tutorial && s.tutorial.active) {
+      if (s.tutorial.step === 0 && s.month >= 1) s.tutorial.step = 1;
+      if (s.tutorial.step === 3 && s.month >= 6) { s.tutorial.active = false; s.tutorial.completed = true; }
+    }
+
+    checkEndConditions(s);
+    if (!s.ended) maybeTriggerEvent(s, rng);
+    return { rent: monthRent, expense: monthMaint + monthEmi, net: netDelta };
+  }
+
+  /* =====================================================================
+     STAGE 5: PERSISTENCE (AUTOSAVE / MANUAL / RESET / BEST SCORE)
+     ===================================================================== */
+  function saveBestScore(nw) {
+    try {
+      var prev = Number(localStorage.getItem(BEST_KEY) || 0);
+      if (nw > prev) localStorage.setItem(BEST_KEY, String(Math.round(nw)));
+    } catch (e) { /* ignore storage errors */ }
+  }
+  function getBestScore() {
+    try { return Number(localStorage.getItem(BEST_KEY) || 0); } catch (e) { return 0; }
+  }
+  function persistState(silent) {
+    if (!state) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      var d = new Date();
+      lastSavedLabel = 'Saved ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+      var el = document.getElementById('save-status');
+      if (el) el.textContent = lastSavedLabel;
+      if (!silent) toast('Game saved locally.', 'good');
+    } catch (e) {
+      if (!silent) toast('Could not save (storage full or blocked).', 'warn');
+    }
+  }
+  function loadSavedState() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.localities || !parsed.properties || !parsed.market) return null;
+      parsed.speed = 0; // start paused safely
+      return parsed;
+    } catch (e) { return null; }
+  }
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  }
+
+  /* =====================================================================
+     STAGE 6: UI RENDERING, CHARTS, MODALS, TOASTS & INTERACTIONS
+     ===================================================================== */
+  function $(id) { return document.getElementById(id); }
+
+  function propIconSvg(type, color) {
+    var c = color || '#0f766e';
+    if (type === 'flat') return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-5h4v5"/></svg>';
+    if (type === 'shop') return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8"><path d="M3 9l2-5h14l2 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>';
+    if (type === 'house') return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>';
+    if (type === 'plot') return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8"><polygon points="3 17 8 7 21 9 16 19 3 17"/><line x1="8" y1="7" x2="16" y2="19" stroke-dasharray="2 2"/></svg>';
+    return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8"><path d="M3 21h18"/><path d="M5 21V5h9v16"/><path d="M14 9h5v12"/><path d="M8 9h3M8 13h3M8 17h3"/></svg>';
+  }
+
+  function renderSparkChart(values, color, labelLeft, labelRight) {
+    if (!values || values.length < 2) values = [1, 1];
+    var w = 420, h = 110, padX = 6, padY = 10;
+    var min = Math.min.apply(null, values);
+    var max = Math.max.apply(null, values);
+    if (max - min < 0.0001) { max += 1; min -= 1; }
+    var pts = [];
+    for (var i = 0; i < values.length; i++) {
+      var x = padX + (i / (values.length - 1)) * (w - padX * 2);
+      var y = h - padY - ((values[i] - min) / (max - min)) * (h - padY * 2);
+      pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    }
+    var area = padX + ',' + (h - padY) + ' ' + pts.join(' ') + ' ' + (w - padX) + ',' + (h - padY);
+    return (
+      '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;">' +
+        '<span class="muted" style="font-weight:600;">' + esc(labelLeft) + '</span>' +
+        '<strong class="num" style="color:' + color + ';font-size:13px;">' + esc(labelRight) + '</strong>' +
+      '</div>' +
+      '<svg class="chart-box" style="height:112px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="' + esc(labelLeft) + ' trend chart">' +
+      '<line x1="' + padX + '" y1="' + (h / 2) + '" x2="' + (w - padX) + '" y2="' + (h / 2) + '" stroke="#e1e5df" stroke-width="1" stroke-dasharray="4 4"/>' +
+      '<polygon points="' + area + '" fill="' + color + '" opacity="0.12"/>' +
+      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '</svg>'
+    );
+  }
+
+  function dateLabel(month) {
+    return MONTHS[month % 12] + ' ' + (START_YEAR + Math.floor(month / 12));
+  }
+
+  function toast(msg, kind) {
+    var stack = $('toast-stack');
+    if (!stack) return;
+    var el = document.createElement('div');
+    el.className = 'toast ' + (kind || '');
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3100);
+  }
+
+  function spawnCashPopup(net) {
+    if (!net) return;
+    var el = document.createElement('div');
+    el.className = 'float-cash' + (net < 0 ? ' neg' : '');
+    el.textContent = (net > 0 ? '+' : '') + formatINR(net);
+    var kpi = $('kpi-cash');
+    var rect = kpi ? kpi.getBoundingClientRect() : { left: 40, top: 90 };
+    el.style.left = Math.max(12, Math.min(window.innerWidth - 110, rect.left + 12)) + 'px';
+    el.style.top = Math.max(60, rect.top + 8) + 'px';
+    document.body.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1180);
+  }
+
+  function esc(str) {
+    return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function updateHeaderAndKpis() {
+    if (!state) return;
+    var nw = calcNetWorth(state);
+    var pct = clamp((nw / state.targetNetWorth) * 100, 0, 100);
+    var ph = MARKET_PHASES[state.market.phase];
+
+    $('kpi-cash').textContent = formatINR(state.cash);
+    $('kpi-cash').className = 'kpi-value ' + (state.cash < 0 ? 'bad' : '');
+    $('kpi-cash-sub').textContent = state.cash < 0 ? 'Sell or refinance' : 'Credit ' + Math.round(state.creditScore);
+    $('kpi-nw').textContent = formatINR(nw);
+    $('kpi-nw-sub').textContent = 'Goal ' + formatINR(state.targetNetWorth);
+
+    var flow = state.stats.lastMonthNet || 0;
+    $('kpi-flow').textContent = (flow > 0 ? '+' : '') + formatINR(flow);
+    $('kpi-flow').className = 'kpi-value ' + (flow > 0 ? 'good' : flow < 0 ? 'bad' : '');
+    $('kpi-flow-sub').textContent = '+' + formatINR(state.stats.lastMonthIncome || 0) + ' / −' + formatINR(state.stats.lastMonthExpense || 0);
+
+    $('kpi-date').textContent = dateLabel(state.month);
+    $('kpi-cycle').innerHTML = '<span style="color:' + ph.color + ';font-weight:700">' + ph.label + '</span> · Yr ' + (Math.floor(state.month / 12) + 1) + '/20';
+    $('kpi-goal-pct').textContent = pct.toFixed(1) + '%';
+    var bar = $('kpi-goal-bar');
+    bar.style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')';
+    bar.className = 'progress-fill' + (state.cash < 0 ? ' bad' : pct < 20 ? ' warn' : '');
+
+    // Speed buttons
+    document.querySelectorAll('.speed-btn').forEach(function (b) {
+      b.classList.toggle('active', Number(b.dataset.speed) === state.speed);
+    });
+    // Sound icon
+    $('icon-sound-on').classList.toggle('hidden', state.muted);
+    $('icon-sound-off').classList.toggle('hidden', !state.muted);
+
+    // Cash alert
+    var alertEl = $('cash-alert');
+    if (state.cash < 0) {
+      alertEl.classList.remove('hidden');
+      $('cash-alert-text').textContent = 'Cash is ' + formatINR(state.cash) + '. Sell an asset or take a loan before bankruptcy.';
+    } else {
+      alertEl.classList.add('hidden');
+    }
+
+    // Active nav tabs
+    document.querySelectorAll('.nav-tab, .bnav-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tab === ui.tab);
+    });
+
+    // Tutorial bar
+    var tbar = $('tutorial-bar');
+    if (state.tutorial && state.tutorial.active && !state.ended) {
+      var steps = [
+        { msg: '<strong>Step 1 of 4:</strong> Press <strong>1×</strong> or <strong>+1M</strong> to collect your first month of rent.', label: 'Advance 1M', act: 'step' },
+        { msg: '<strong>Step 2 of 4:</strong> Open <strong>Market</strong> to inspect undervalued deals and negotiate a lower price.', label: 'Open Market', act: 'market' },
+        { msg: '<strong>Step 3 of 4:</strong> Visit <strong>Owned</strong> to renovate or add upgrades that boost value and rent.', label: 'Open Portfolio', act: 'portfolio' },
+        { msg: '<strong>Step 4 of 4:</strong> Use <strong>Bank</strong> loans wisely—keep cash positive and watch your credit score.', label: 'Open Bank', act: 'bank' }
+      ];
+      var cur = steps[state.tutorial.step] || steps[0];
+      var onTargetTab = cur.act === ui.tab;
+      $('tutorial-text').innerHTML = onTargetTab
+        ? '<strong>Tip:</strong> Pick an undervalued deal or auction below and try <strong>Negotiate</strong> before buying.'
+        : cur.msg;
+      $('tut-action').classList.toggle('hidden', onTargetTab);
+      $('tut-action').textContent = cur.label;
+      $('tut-action').dataset.act = cur.act;
+      tbar.classList.remove('hidden');
+    } else {
+      tbar.classList.add('hidden');
+    }
+  }
+
+  function renderDashboard() {
+    var ph = MARKET_PHASES[state.market.phase];
+    var nw = calcNetWorth(state);
+    var debt = calcTotalDebt(state);
+    var assets = calcAssetsValue(state);
+    var occ = 0;
+    for (var i = 0; i < state.properties.length; i++) if (state.properties[i].tenant) occ++;
+    var dealCount = state.marketListings.filter(function (l) { return l.tag === 'deal' || l.tag === 'auction'; }).length;
+
+    // Interactive city locality SVG map
+    var mapHtml = '<div class="city-map"><svg viewBox="0 0 540 220" role="img" aria-label="City localities map">';
+    mapHtml += '<path d="M0 185 Q180 140 540 165" stroke="#cfe0e5" stroke-width="26" fill="none"/>';
+    mapHtml += '<line x1="30" y1="70" x2="510" y2="120" stroke="#d9ded7" stroke-width="2" stroke-dasharray="6 4"/>';
+    mapHtml += '<line x1="120" y1="15" x2="310" y2="210" stroke="#d9ded7" stroke-width="2"/>';
+    for (var j = 0; j < state.localities.length; j++) {
+      var loc = state.localities[j];
+      var sel = ui.selectedLocality === loc.id;
+      var hot = loc.boomBoostMonths > 0;
+      mapHtml += '<g class="map-node" data-loc="' + loc.id + '" tabindex="0" role="button" aria-label="' + esc(loc.name) + '">';
+      mapHtml += '<rect class="map-node-bg" x="' + (loc.mapX - 58) + '" y="' + (loc.mapY - 22) + '" width="116" height="44" rx="8" fill="' + (sel ? '#182026' : '#ffffff') + '" stroke="' + (sel ? '#182026' : hot ? '#0f766e' : '#bfc7bd') + '" stroke-width="' + (sel || hot ? '2' : '1') + '"/>';
+      mapHtml += '<text x="' + loc.mapX + '" y="' + (loc.mapY - 3) + '" text-anchor="middle" font-size="11" font-weight="700" fill="' + (sel ? '#ffffff' : '#182026') + '">' + esc(loc.name) + '</text>';
+      mapHtml += '<text x="' + loc.mapX + '" y="' + (loc.mapY + 13) + '" text-anchor="middle" font-size="10" font-family="ui-monospace, monospace" fill="' + (sel ? '#f4d38a' : '#52606d') + '">' + (loc.priceIndex * 100).toFixed(0) + ' idx · ' + (hot ? 'BOOM' : Math.round(loc.demand * 100) + '% dem') + '</text>';
+      mapHtml += '</g>';
+    }
+    mapHtml += '</svg></div>';
+
+    var selLoc = getLocality(state, ui.selectedLocality);
+    var locTrendPct = ((selLoc.baseGrowth + selLoc.trend + (selLoc.boomBoostMonths > 0 ? 0.0085 : 0)) * 1200).toFixed(1);
+
+    var alertsHtml = state.alerts.slice(0, 7).map(function (a) {
+      var cls = a.kind === 'good' ? 'good' : a.kind === 'bad' ? 'bad' : a.kind === 'warn' ? 'warn' : 'muted';
+      return '<div class="list-row" style="padding:9px 2px;"><div style="font-size:12.5px;"><strong class="' + cls + '" style="margin-right:6px;">' + dateLabel(a.month) + '</strong>' + esc(a.text) + '</div></div>';
+    }).join('');
+
+    return (
+      '<div class="grid-2">' +
+        '<div class="stack">' +
+          '<section class="panel">' +
+            '<div class="panel-head">' +
+              '<h2 class="panel-title">City Localities</h2>' +
+              '<div class="meta-line"><span>' + (dealCount === 1 ? '1 deal open' : dealCount + ' deals open') + '</span><span class="meta-sep">·</span><button type="button" class="btn btn-sm" data-goto="market">Browse Market</button></div>' +
+            '</div>' +
+            mapHtml +
+            '<div class="row-between" style="margin-top:12px;">' +
+              '<div>' +
+                '<div style="font-weight:700;font-size:14.5px;">' + esc(selLoc.name) + ' <span class="muted" style="font-weight:400;font-size:12.5px;">· Est. ' + locTrendPct + '%/yr · Demand ' + Math.round(selLoc.demand * 100) + '% · Risk ' + Math.round(selLoc.risk * 100) + '%</span></div>' +
+                '<div class="muted" style="font-size:12.5px;margin-top:2px;">' + esc(selLoc.desc) + '</div>' +
+              '</div>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-filter-loc="' + selLoc.id + '">View Deals</button>' +
+            '</div>' +
+          '</section>' +
+
+          '<section class="panel">' +
+            '<div class="panel-head">' +
+              '<h2 class="panel-title">Market Cycle & Net Worth</h2>' +
+              '<div class="meta-line"><strong style="color:' + ph.color + '">' + ph.label + '</strong><span class="meta-sep">·</span><span>Rent ×' + ph.rentMult.toFixed(2) + '</span><span class="meta-sep">·</span><span>Loan ' + (state.market.rate * 100).toFixed(1) + '%</span></div>' +
+            '</div>' +
+            '<div class="grid-equal">' +
+              '<div>' + renderSparkChart(state.market.history, ph.color, 'Market Index', (state.market.index * 100).toFixed(0)) + '</div>' +
+              '<div>' + renderSparkChart(state.netWorthHistory, '#0f766e', 'Net Worth', formatINR(nw)) + '</div>' +
+            '</div>' +
+          '</section>' +
+        '</div>' +
+
+        '<div class="stack">' +
+          '<section class="panel">' +
+            '<div class="panel-head"><h2 class="panel-title">Balance Sheet</h2><span class="muted" style="font-size:12px;">' + DIFFICULTIES[state.difficulty].label + ' mode</span></div>' +
+            '<div class="list-rows">' +
+              '<div class="list-row"><span class="muted">Liquid Cash</span><strong class="num">' + formatINR(state.cash) + '</strong></div>' +
+              '<div class="list-row"><span class="muted">Property Assets (' + state.properties.length + ')</span><strong class="num">' + formatINR(assets) + '</strong></div>' +
+              '<div class="list-row"><span class="muted">Occupancy</span><strong class="num">' + occ + ' / ' + state.properties.length + ' rented</strong></div>' +
+              '<div class="list-row"><span class="muted">Active Debt (' + state.loans.length + ' loans)</span><strong class="num ' + (debt > 0 ? 'warn' : '') + '">−' + formatINR(debt) + '</strong></div>' +
+              '<div class="list-row"><span class="muted">Credit Score <button type="button" class="tip" data-tip="' + esc(GLOSSARY.Credit) + '">?</button></span><strong class="num">' + Math.round(state.creditScore) + ' / 900</strong></div>' +
+              '<div class="list-row"><span style="font-weight:700">Total Net Worth</span><strong class="num accent" style="font-size:16px">' + formatINR(nw) + '</strong></div>' +
+            '</div>' +
+            '<div class="row wrap" style="margin-top:14px;">' +
+              '<button type="button" class="btn btn-primary btn-sm" data-goto="market">Buy Deals</button>' +
+              '<button type="button" class="btn btn-sm" data-goto="portfolio">Manage Owned</button>' +
+              '<button type="button" class="btn btn-sm" data-goto="bank">Bank Loans</button>' +
+            '</div>' +
+          '</section>' +
+
+          '<section class="panel">' +
+            '<div class="panel-head"><h2 class="panel-title">Recent Alerts</h2><span class="muted" style="font-size:12px;">Latest 7</span></div>' +
+            '<div class="list-rows">' + (alertsHtml || '<div class="muted">No alerts yet. Press Play to begin.</div>') + '</div>' +
+          '</section>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderMarket() {
+    var list = state.marketListings.filter(function (l) {
+      if (ui.marketLocality !== 'all' && l.localityId !== ui.marketLocality) return false;
+      if (ui.marketType !== 'all' && l.type !== ui.marketType) return false;
+      return true;
+    });
+
+    var locBtns = '<button type="button" class="seg-btn ' + (ui.marketLocality === 'all' ? 'active' : '') + '" data-mloc="all">All Areas</button>';
+    for (var i = 0; i < state.localities.length; i++) {
+      var lc = state.localities[i];
+      locBtns += '<button type="button" class="seg-btn ' + (ui.marketLocality === lc.id ? 'active' : '') + '" data-mloc="' + lc.id + '">' + esc(lc.name) + '</button>';
+    }
+
+    var typeBtns = '<button type="button" class="seg-btn ' + (ui.marketType === 'all' ? 'active' : '') + '" data-mtype="all">All Types</button>';
+    Object.keys(PROPERTY_TYPES).forEach(function (tk) {
+      typeBtns += '<button type="button" class="seg-btn ' + (ui.marketType === tk ? 'active' : '') + '" data-mtype="' + tk + '">' + PROPERTY_TYPES[tk].label + '</button>';
+    });
+
+    var cards = list.map(function (l) {
+      var loc = getLocality(state, l.localityId);
+      var diffPct = Math.round(((l.askPrice - l.trueValue) / l.trueValue) * 100);
+      var tagLabel = l.tag === 'deal' ? 'Undervalued Deal' : l.tag === 'auction' ? 'Bank Auction' : l.tag === 'risky' ? 'Risky Listing' : l.tag === 'overpriced' ? 'Overpriced' : 'Fair Market';
+      var tagCls = (l.tag === 'deal' || l.tag === 'auction') ? 'good' : (l.tag === 'risky' || l.tag === 'overpriced') ? 'warn' : 'muted';
+      var estYield = l.askPrice > 0 ? ((l.estRent * 12) / l.askPrice * 100).toFixed(1) : '0.0';
+      return (
+        '<article class="prop-card">' +
+          '<div class="row" style="align-items:flex-start;gap:12px;">' +
+            '<div class="prop-thumb">' + propIconSvg(l.type, loc.color) + '</div>' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-weight:700;font-size:14.5px;line-height:1.25;">' + esc(l.title) + '</div>' +
+              '<div class="meta-line" style="margin-top:3px;"><span class="' + tagCls + '" style="font-weight:600;">' + tagLabel + '</span><span class="meta-sep">·</span><span>' + l.expiresInMonths + ' mo left</span></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="prop-stats">' +
+            '<div><span>Asking Price</span><strong>' + formatINR(l.askPrice) + '</strong></div>' +
+            '<div><span>Est. Rent / mo</span><strong>' + formatINR(l.estRent) + '</strong></div>' +
+            '<div><span>Area · Condition</span><strong>' + l.areaSqFt + ' sqft · ' + l.condition + '</strong></div>' +
+            '<div><span>Gross Yield · vs Val</span><strong class="' + (diffPct < -5 ? 'good' : diffPct > 8 ? 'warn' : '') + '">' + estYield + '% · ' + (diffPct > 0 ? '+' : '') + diffPct + '%</strong></div>' +
+          '</div>' +
+          (l.negotiation.message ? '<div class="muted" style="font-size:12px;">' + esc(l.negotiation.message) + '</div>' : '') +
+          '<div class="row" style="margin-top:auto;">' +
+            '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-open-buy="' + l.id + '">Buy / Finance</button>' +
+            '<button type="button" class="btn btn-sm" data-open-neg="' + l.id + '"' + (l.negotiation.status === 'rejected' || l.negotiation.status === 'accepted' ? ' disabled' : '') + '>Negotiate</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+
+    return (
+      '<div class="stack">' +
+        '<section class="panel panel-tight">' +
+          '<div class="row-between">' +
+            '<div><h2 class="panel-title">Property Market & Auctions</h2><div class="muted" style="font-size:12.5px;">Deals rotate monthly and AI rivals snatch bargains if you wait too long.</div></div>' +
+            '<div class="meta-line"><span>' + list.length + ' listings</span><span class="meta-sep">·</span><span>Market: ' + MARKET_PHASES[state.market.phase].label + '</span></div>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">' +
+            '<div class="seg-bar">' + locBtns + '</div>' +
+            '<div class="seg-bar">' + typeBtns + '</div>' +
+          '</div>' +
+        '</section>' +
+        (cards ? '<div class="grid-3">' + cards + '</div>' : '<div class="panel"><div class="muted">No listings match this filter. Try All Areas or advance a month.</div></div>') +
+      '</div>'
+    );
+  }
+
+  function renderPortfolio() {
+    if (state.properties.length === 0) {
+      return '<section class="panel" style="text-align:center;padding:38px 20px;"><h2 class="serif" style="margin:0 0 8px">No properties owned</h2><p class="muted" style="margin:0 0 16px">Buy a flat, shop or plot in the Market to start earning monthly rent and appreciation.</p><button type="button" class="btn btn-primary" data-goto="market">Browse Market Deals</button></section>';
+    }
+    var cards = state.properties.map(function (p) {
+      var loc = getLocality(state, p.localityId);
+      var loan = getLoanForProp(state, p.id);
+      var rent = p.tenant ? p.tenant.rent : 0;
+      var netMo = rent - p.monthlyMaint - (loan ? loan.emi : 0);
+      var gain = p.value - p.purchasePrice;
+      var status = p.activeRenovation ? ('Renovating: ' + p.activeRenovation.name + ' (' + p.activeRenovation.monthsLeft + 'm)')
+                 : p.tenant ? ('Rented · ' + p.tenant.name + ' (' + p.tenant.reliability + '% rel)')
+                 : p.listedForRent ? ('Vacant ' + p.vacantMonths + 'm · Listed')
+                 : 'Vacant · Unlisted';
+      return (
+        '<article class="prop-card">' +
+          '<div class="row" style="align-items:flex-start;gap:12px;">' +
+            '<div class="prop-thumb">' + propIconSvg(p.type, loc.color) + '</div>' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-weight:700;font-size:14.5px;">' + esc(p.title) + '</div>' +
+              '<div class="meta-line" style="margin-top:2px;">' + esc(status) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="prop-stats">' +
+            '<div><span>Current Value</span><strong>' + formatINR(p.value) + '</strong></div>' +
+            '<div><span>Value Gain</span><strong class="' + (gain >= 0 ? 'good' : 'bad') + '">' + (gain >= 0 ? '+' : '') + formatINR(gain) + '</strong></div>' +
+            '<div><span>Monthly Net</span><strong class="' + (netMo >= 0 ? 'good' : 'bad') + '">' + (netMo >= 0 ? '+' : '') + formatINR(netMo) + '</strong></div>' +
+            '<div><span>Condition · Loan</span><strong>' + Math.round(p.condition) + '/100 · ' + (loan ? formatINR(loan.remaining) : 'Debt-free') + '</strong></div>' +
+          '</div>' +
+          '<div class="row wrap">' +
+            '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-open-prop="' + p.id + '">Manage / Upgrade</button>' +
+            '<button type="button" class="btn btn-danger btn-sm" data-sell-prop="' + p.id + '">Sell</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+
+    return (
+      '<div class="stack">' +
+        '<div class="row-between"><h2 class="panel-title" style="font-size:17px;">Owned Portfolio (' + state.properties.length + ')</h2><div class="meta-line"><span>Assets ' + formatINR(calcAssetsValue(state)) + '</span><span class="meta-sep">·</span><span>Debt ' + formatINR(calcTotalDebt(state)) + '</span></div></div>' +
+        '<div class="grid-3">' + cards + '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderBank() {
+    var terms = calcCreditTerms(state);
+    var totalEmi = 0;
+    for (var i = 0; i < state.loans.length; i++) totalEmi += state.loans[i].emi;
+
+    var loansHtml = state.loans.length === 0
+      ? '<div class="muted" style="padding:12px 0;">You have no active bank loans. Borrow wisely to buy higher-yield properties faster.</div>'
+      : '<div class="table-wrap"><table class="ledger"><thead><tr><th>Property</th><th class="r">Remaining</th><th class="r">Rate</th><th class="r">EMI / mo</th><th class="r">Months</th><th class="r">Action</th></tr></thead><tbody>' +
+        state.loans.map(function (ln) {
+          return '<tr>' +
+            '<td><strong>' + esc(ln.propertyTitle) + '</strong>' + (ln.missedEmis > 0 ? '<div class="bad" style="font-size:11.5px;">' + ln.missedEmis + '/3 missed EMIs</div>' : '') + '</td>' +
+            '<td class="r num">' + formatINR(ln.remaining) + '</td>' +
+            '<td class="r num">' + (ln.annualRate * 100).toFixed(1) + '%</td>' +
+            '<td class="r num">' + formatINR(ln.emi) + '</td>' +
+            '<td class="r num">' + ln.remainingMonths + '</td>' +
+            '<td class="r"><button type="button" class="btn btn-sm" data-prepay="' + ln.id + '" data-amt="200000"' + (state.cash < 50000 ? ' disabled' : '') + '>Prepay</button></td>' +
+          '</tr>';
+        }).join('') + '</tbody></table></div>';
+
+    var freeProps = state.properties.filter(function (p) { return !getLoanForProp(state, p.id); });
+    var topupHtml = freeProps.length === 0
+      ? '<div class="muted" style="font-size:13px;">All owned properties already have loans attached.</div>'
+      : '<div class="list-rows">' + freeProps.map(function (p) {
+          var maxAmt = Math.round(p.value * terms.maxLtv);
+          var sample = Math.min(maxAmt, Math.max(200000, Math.round(p.value * 0.5 / 100000) * 100000));
+          return '<div class="list-row"><div><strong>' + esc(p.title) + '</strong><div class="muted" style="font-size:12px;">Max eligible ' + formatINR(maxAmt) + ' at ' + (terms.annualRate * 100).toFixed(1) + '%</div></div><button type="button" class="btn btn-sm btn-primary" data-topup="' + p.id + '" data-amt="' + sample + '"' + (!terms.eligible ? ' disabled' : '') + '>Borrow ' + formatINR(sample) + '</button></div>';
+        }).join('') + '</div>';
+
+    return (
+      '<div class="grid-2">' +
+        '<div class="stack">' +
+          '<section class="panel">' +
+            '<div class="panel-head"><h2 class="panel-title">Active Loans</h2><span class="num muted">Total EMI: ' + formatINR(totalEmi) + '/mo</span></div>' +
+            loansHtml +
+          '</section>' +
+          '<section class="panel">' +
+            '<div class="panel-head"><h2 class="panel-title">Mortgage Free Properties</h2><span class="muted" style="font-size:12px;">Unlock equity</span></div>' +
+            topupHtml +
+          '</section>' +
+        '</div>' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2 class="panel-title">Credit Profile <button type="button" class="tip" data-tip="' + esc(GLOSSARY.Credit) + '">?</button></h2></div>' +
+          '<div style="font-family:var(--font-mono);font-size:34px;font-weight:700;color:' + (state.creditScore >= 740 ? 'var(--good)' : state.creditScore >= 600 ? 'var(--warn)' : 'var(--bad)') + ';">' + Math.round(state.creditScore) + ' <span style="font-size:14px;color:var(--ink-soft);font-weight:400;">/ 900</span></div>' +
+          '<div class="progress-track" style="margin:10px 0 14px;"><div class="progress-fill" style="transform:scaleX(' + ((state.creditScore - 300) / 600).toFixed(3) + ')"></div></div>' +
+          '<div class="list-rows">' +
+            '<div class="list-row"><span class="muted">Loan Interest Rate</span><strong class="num">' + (terms.annualRate * 100).toFixed(2) + '% p.a.</strong></div>' +
+            '<div class="list-row"><span class="muted">Minimum Down Payment</span><strong class="num">' + Math.round(terms.minDown * 100) + '%</strong></div>' +
+            '<div class="list-row"><span class="muted">Total Interest Paid</span><strong class="num">' + formatINR(state.stats.interestPaid) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Missed EMIs</span><strong class="num ' + (state.stats.missedEmis > 0 ? 'bad' : '') + '">' + state.stats.missedEmis + '</strong></div>' +
+          '</div>' +
+          '<p class="muted" style="font-size:12.5px;margin:14px 0 0;">Missing 3 consecutive EMIs leads to bank property seizure. Keep a buffer of 2–3 months of expenses in cash.</p>' +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  function renderRivals() {
+    var rows = [{ name: 'You (Player)', style: DIFFICULTIES[state.difficulty].label, props: state.properties.length, cash: state.cash, nw: calcNetWorth(state), note: 'Target ' + formatINR(state.targetNetWorth), isYou: true }];
+    for (var i = 0; i < state.rivals.length; i++) {
+      var r = state.rivals[i];
+      rows.push({ name: r.name, style: r.style, props: r.propertiesCount, cash: r.cash, nw: r.netWorth, note: r.lastAction, isYou: false });
+    }
+    rows.sort(function (a, b) { return b.nw - a.nw; });
+
+    return (
+      '<section class="panel">' +
+        '<div class="panel-head"><h2 class="panel-title">City Wealth Leaderboard</h2><span class="muted" style="font-size:12px;">Compete over 20 years</span></div>' +
+        '<div class="table-wrap"><table class="ledger"><thead><tr><th>#</th><th>Investor</th><th>Style</th><th class="r">Properties</th><th class="r">Cash</th><th class="r">Net Worth</th><th>Latest Move</th></tr></thead><tbody>' +
+        rows.map(function (r, idx) {
+          return '<tr style="' + (r.isYou ? 'background:var(--accent-soft);font-weight:600;' : '') + '">' +
+            '<td class="num">' + (idx + 1) + '</td>' +
+            '<td><strong>' + esc(r.name) + '</strong></td>' +
+            '<td style="text-transform:capitalize" class="muted">' + esc(r.style) + '</td>' +
+            '<td class="r num">' + r.props + '</td>' +
+            '<td class="r num">' + formatINR(r.cash) + '</td>' +
+            '<td class="r num">' + formatINR(r.nw) + '</td>' +
+            '<td class="muted" style="font-size:12.5px;">' + esc(r.note) + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>' +
+      '</section>'
+    );
+  }
+
+  function renderMain() {
+    if (!state) return;
+    updateHeaderAndKpis();
+    var root = $('view-root');
+    if (ui.tab === 'dashboard') root.innerHTML = renderDashboard();
+    else if (ui.tab === 'market') root.innerHTML = renderMarket();
+    else if (ui.tab === 'portfolio') root.innerHTML = renderPortfolio();
+    else if (ui.tab === 'bank') root.innerHTML = renderBank();
+    else if (ui.tab === 'rivals') root.innerHTML = renderRivals();
+    renderModal();
+  }
+
+  function renderModal() {
+    var mRoot = $('modal-root');
+    if (!state) { mRoot.classList.add('hidden'); mRoot.innerHTML = ''; return; }
+
+    // Priority 1: End screen
+    if (state.ended) {
+      var isWin = state.ended === 'win';
+      var nw = calcNetWorth(state);
+      mRoot.classList.remove('hidden');
+      mRoot.innerHTML =
+        '<div class="modal-backdrop"><div class="modal modal-wide" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><div><div class="muted" style="font-size:12px;font-weight:600;color:' + (isWin ? 'var(--good)' : 'var(--bad)') + '">' + (isWin ? 'Victory' : state.ended === 'bankrupt' ? 'Bankruptcy' : '20 Years Complete') + '</div><h2 class="modal-title">' + (isWin ? 'Property Empire Built' : state.ended === 'bankrupt' ? 'Out of Cash' : 'Time Is Up') + '</h2></div></div>' +
+          '<p class="muted" style="margin:0 0 14px;">' + esc(state.endReason) + '</p>' +
+          '<div class="list-rows">' +
+            '<div class="list-row"><span class="muted">Final Net Worth</span><strong class="num accent" style="font-size:18px">' + formatINR(nw) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Peak Net Worth</span><strong class="num">' + formatINR(state.stats.peakNetWorth) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Total Rent Collected</span><strong class="num good">' + formatINR(state.stats.rentCollected) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Properties Bought / Sold</span><strong class="num">' + state.stats.propertiesBought + ' / ' + state.stats.propertiesSold + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Interest Paid · Missed EMIs</span><strong class="num">' + formatINR(state.stats.interestPaid) + ' · ' + state.stats.missedEmis + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Best Score Ever</span><strong class="num">' + formatINR(getBestScore()) + '</strong></div>' +
+          '</div>' +
+          '<div class="row wrap" style="margin-top:18px;justify-content:flex-end;">' +
+            '<button type="button" class="btn" id="m-end-title">Title Screen</button>' +
+            '<button type="button" class="btn btn-primary" id="m-end-restart">Play Again</button>' +
+          '</div>' +
+        '</div></div>';
+      return;
+    }
+
+    // Priority 2: Random event choice modal
+    if (state.activeEvent) {
+      var ev = state.activeEvent;
+      mRoot.classList.remove('hidden');
+      mRoot.innerHTML =
+        '<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">' +
+          '<div class="muted" style="font-size:12px;font-weight:600;color:var(--gold)">' + esc(ev.category) + ' · ' + dateLabel(state.month) + '</div>' +
+          '<h2 class="modal-title" style="margin-top:4px;">' + esc(ev.title) + '</h2>' +
+          '<p style="color:var(--ink-muted);margin:10px 0 0;">' + esc(ev.body) + '</p>' +
+          '<div class="choice-list">' +
+            ev.choices.map(function (ch, idx) {
+              return '<button type="button" class="choice-btn" data-ev-choice="' + idx + '"><strong>' + esc(ch.label) + '</strong><span>' + esc(ch.detail) + '</span></button>';
+            }).join('') +
+          '</div>' +
+        '</div></div>';
+      return;
+    }
+
+    // Priority 3: Interactive modals (buy / negotiate / property detail / how-to)
+    if (!ui.activeModal) { mRoot.classList.add('hidden'); mRoot.innerHTML = ''; return; }
+    var m = ui.activeModal;
+    var html = '';
+
+    if (m.kind === 'confirm') {
+      html =
+        '<div class="modal-backdrop" data-close-bg="1"><div class="modal" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><h2 class="modal-title">' + esc(m.title) + '</h2><button type="button" class="btn btn-sm" data-close-modal="1">Close</button></div>' +
+          '<p style="color:var(--ink-muted);margin:0 0 18px;">' + esc(m.body) + '</p>' +
+          '<div class="row" style="justify-content:flex-end;">' +
+            '<button type="button" class="btn" data-close-modal="1">Cancel</button>' +
+            '<button type="button" class="btn btn-danger" id="m-confirm-yes">' + esc(m.okLabel || 'Confirm') + '</button>' +
+          '</div>' +
+        '</div></div>';
+    } else if (m.kind === 'howto') {
+      html =
+        '<div class="modal-backdrop" data-close-bg="1"><div class="modal modal-wide" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><h2 class="modal-title">How to Play Realty Rush</h2><button type="button" class="btn btn-sm" data-close-modal="1">Close</button></div>' +
+          '<div class="list-rows">' +
+            '<div class="list-row"><div><strong>Goal</strong><div class="muted">Reach the target net worth (₹10 Cr on Normal) within 20 years without going bankrupt.</div></div></div>' +
+            '<div class="list-row"><div><strong>Monthly Cycle</strong><div class="muted">Use II / 1× / 2× / 4× or +1M. Every month rent arrives, maintenance and EMIs leave, and market prices shift.</div></div></div>' +
+            '<div class="list-row"><div><strong>Smart Buying & Negotiation</strong><div class="muted">Always negotiate on deals and auctions. Beware Risky listings with hidden defects and overpriced booms.</div></div></div>' +
+            '<div class="list-row"><div><strong>Loans & Credit Score</strong><div class="muted">Use leverage in Normal/Boom phases, but keep 2–3 months of cash reserves. Three missed EMIs triggers bank seizure.</div></div></div>' +
+            '<div class="list-row"><div><strong>Upgrades & Tenants</strong><div class="muted">Higher condition attracts reliable tenants and higher rent. Add upgrades like Interior, Parking, Extra Room, or Solar.</div></div></div>' +
+          '</div>' +
+        '</div></div>';
+    } else if (m.kind === 'buy') {
+      var l = state.marketListings.filter(function (x) { return x.id === m.listingId; })[0];
+      if (!l) { ui.activeModal = null; renderModal(); return; }
+      var terms = calcCreditTerms(state);
+      var minDp = Math.round(terms.minDown * 100);
+      if (ui.buyDownPct < minDp) ui.buyDownPct = minDp;
+      var useLoan = ui.buyDownPct < 100;
+      var dp = useLoan ? Math.round(l.askPrice * ui.buyDownPct / 100) : l.askPrice;
+      var reg = Math.round(l.askPrice * 0.04);
+      var loanAmt = useLoan ? l.askPrice - dp : 0;
+      var emi = useLoan ? Math.round(calcEMI(loanAmt, terms.annualRate, ui.buyTenureYears * 12)) : 0;
+      var upfront = dp + reg;
+      var canAfford = state.cash >= upfront && (!useLoan || terms.eligible);
+
+      html =
+        '<div class="modal-backdrop" data-close-bg="1"><div class="modal" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><div><div class="muted" style="font-size:12px;">' + esc(getLocality(state, l.localityId).name) + ' · ' + PROPERTY_TYPES[l.type].label + '</div><h2 class="modal-title">' + esc(l.title) + '</h2></div><button type="button" class="btn btn-sm" data-close-modal="1">Close</button></div>' +
+          '<div class="list-rows">' +
+            '<div class="list-row"><span class="muted">Price</span><strong class="num">' + formatINR(l.askPrice) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Stamp Duty & Reg (4%)</span><strong class="num">' + formatINR(reg) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Est. Rent / Maint</span><strong class="num">' + formatINR(l.estRent) + ' / ' + formatINR(l.monthlyMaint) + '</strong></div>' +
+          '</div>' +
+          '<div class="field" style="margin-top:12px;">' +
+            '<label for="buy-dp">Down Payment: <strong class="num">' + ui.buyDownPct + '% (' + formatINR(dp) + ')</strong></label>' +
+            '<input id="buy-dp" type="range" min="' + minDp + '" max="100" step="5" value="' + ui.buyDownPct + '"/>' +
+          '</div>' +
+          (useLoan ? '<div class="field" style="margin-top:10px;"><label for="buy-ten">Loan Tenure: <strong class="num">' + ui.buyTenureYears + ' yrs · ' + (terms.annualRate * 100).toFixed(1) + '% p.a.</strong></label><input id="buy-ten" type="range" min="3" max="20" step="1" value="' + ui.buyTenureYears + '"/></div>' : '') +
+          '<div class="list-rows" style="margin-top:12px;">' +
+            '<div class="list-row"><span class="muted">Total Cash Upfront</span><strong class="num ' + (canAfford ? '' : 'bad') + '">' + formatINR(upfront) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Monthly EMI <button type="button" class="tip" data-tip="' + esc(GLOSSARY.EMI) + '">?</button></span><strong class="num">' + (useLoan ? formatINR(emi) + '/mo' : 'None') + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Your Cash After Purchase</span><strong class="num">' + formatINR(state.cash - upfront) + '</strong></div>' +
+          '</div>' +
+          '<div class="row" style="margin-top:16px;justify-content:flex-end;">' +
+            '<button type="button" class="btn" data-open-neg="' + l.id + '">Negotiate First</button>' +
+            '<button type="button" class="btn btn-primary" id="m-confirm-buy" data-id="' + l.id + '"' + (canAfford ? '' : ' disabled') + '>Confirm Purchase</button>' +
+          '</div>' +
+        '</div></div>';
+    } else if (m.kind === 'negotiate') {
+      var ln = state.marketListings.filter(function (x) { return x.id === m.listingId; })[0];
+      if (!ln) { ui.activeModal = null; renderModal(); return; }
+      var offerAmt = Math.round(ln.askPrice * ui.negOfferPct / 100 / 10000) * 10000;
+      html =
+        '<div class="modal-backdrop" data-close-bg="1"><div class="modal" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><div><div class="muted" style="font-size:12px;">Negotiation · ' + ln.negotiation.roundsLeft + ' rounds left</div><h2 class="modal-title">' + esc(ln.title) + '</h2></div><button type="button" class="btn btn-sm" data-close-modal="1">Close</button></div>' +
+          '<div class="list-rows">' +
+            '<div class="list-row"><span class="muted">Current Asking Price</span><strong class="num">' + formatINR(ln.askPrice) + '</strong></div>' +
+            '<div class="list-row"><span class="muted">Market Cycle Mood</span><strong>' + MARKET_PHASES[state.market.phase].label + '</strong></div>' +
+          '</div>' +
+          (ln.negotiation.message ? '<p style="margin:12px 0;padding:10px 12px;background:var(--surface-2);border-radius:6px;font-size:13px;">' + esc(ln.negotiation.message) + '</p>' : '') +
+          '<div class="field" style="margin-top:12px;">' +
+            '<label for="neg-pct">Your Offer: <strong class="num">' + ui.negOfferPct + '% (' + formatINR(offerAmt) + ')</strong></label>' +
+            '<input id="neg-pct" type="range" min="70" max="100" step="1" value="' + ui.negOfferPct + '"/>' +
+          '</div>' +
+          '<div class="row" style="margin-top:16px;justify-content:flex-end;">' +
+            '<button type="button" class="btn" data-open-buy="' + ln.id + '">Buy at Ask</button>' +
+            '<button type="button" class="btn btn-primary" id="m-submit-offer" data-id="' + ln.id + '"' + (ln.negotiation.status === 'rejected' || ln.negotiation.status === 'accepted' ? ' disabled' : '') + '>Submit Offer</button>' +
+          '</div>' +
+        '</div></div>';
+    } else if (m.kind === 'property') {
+      var p = getProperty(state, m.propId);
+      if (!p) { ui.activeModal = null; renderModal(); return; }
+      var repairCost = Math.max(25000, Math.round((100 - p.condition) * p.value * 0.0012 / 1000) * 1000);
+      var loan = getLoanForProp(state, p.id);
+      var upgRows = UPGRADES.map(function (u) {
+        var owned = p.upgrades.indexOf(u.id) !== -1;
+        var cost = Math.max(u.minCost, Math.round(p.value * u.costPct / 10000) * 10000);
+        var blocked = owned || Boolean(p.activeRenovation) || (p.type === 'plot' && u.id !== 'solar') || state.cash < cost;
+        return '<div class="list-row"><div><strong>' + esc(u.label) + '</strong><div class="muted" style="font-size:12px;">' + esc(u.desc) + ' · +' + Math.round(u.valueBonus * 100) + '% val · +' + Math.round(u.rentBonus * 100) + '% rent · ' + u.months + 'm</div></div>' +
+          (owned ? '<span class="good" style="font-size:12.5px;font-weight:700;">Installed</span>' : '<button type="button" class="btn btn-sm btn-primary" data-upg="' + u.id + '" data-pid="' + p.id + '"' + (blocked ? ' disabled' : '') + '>' + formatINR(cost) + '</button>') +
+          '</div>';
+      }).join('');
+      var pot = calcPropertyRentPotential(state, p);
+
+      html =
+        '<div class="modal-backdrop" data-close-bg="1"><div class="modal modal-wide" role="dialog" aria-modal="true">' +
+          '<div class="modal-head"><div><div class="muted" style="font-size:12px;">' + esc(getLocality(state, p.localityId).name) + ' · ' + p.areaSqFt + ' sqft</div><h2 class="modal-title">' + esc(p.title) + '</h2></div><button type="button" class="btn btn-sm" data-close-modal="1">Close</button></div>' +
+          '<div class="grid-equal" style="margin-bottom:12px;">' +
+            '<div class="list-rows">' +
+              '<div class="list-row"><span class="muted">Value / Bought</span><strong class="num">' + formatINR(p.value) + ' / ' + formatINR(p.purchasePrice) + '</strong></div>' +
+              '<div class="list-row"><span class="muted">Condition</span><strong class="num">' + Math.round(p.condition) + ' / 100</strong></div>' +
+              '<div class="list-row"><span class="muted">Total Rent Earned</span><strong class="num good">' + formatINR(p.totalRentEarned) + '</strong></div>' +
+            '</div>' +
+            '<div class="list-rows">' +
+              '<div class="list-row"><span class="muted">Market Rent Est.</span><strong class="num">' + formatINR(pot) + '/mo</strong></div>' +
+              '<div class="list-row"><span class="muted">Maintenance</span><strong class="num">−' + formatINR(p.monthlyMaint) + '/mo</strong></div>' +
+              '<div class="list-row"><span class="muted">Active Loan</span><strong class="num">' + (loan ? formatINR(loan.remaining) : 'Debt-free') + '</strong></div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);" class="row-between">' +
+            '<div>' +
+              '<strong>' + (p.tenant ? 'Tenant: ' + esc(p.tenant.name) : 'Vacant Property') + '</strong>' +
+              '<div class="muted" style="font-size:12px;">' + (p.tenant ? ('Paying ' + formatINR(p.tenant.rent) + '/mo · Reliability ' + p.tenant.reliability + '% · ' + p.tenant.leaseMonths + 'm left') : (p.listedForRent ? 'Listed for rent at ' + formatINR(p.askRent) + '/mo' : 'Not listed for rent')) + '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm" id="m-toggle-rent" data-pid="' + p.id + '">' + (p.listedForRent ? 'Pause Listing' : 'List for Rent') + '</button>' +
+          '</div>' +
+          '<h3 class="panel-title" style="margin:14px 0 6px;">Repairs & Upgrades</h3>' +
+          (p.activeRenovation ? '<div class="muted" style="font-size:13px;padding:8px 0;"><strong>In progress:</strong> ' + esc(p.activeRenovation.name) + ' (' + p.activeRenovation.monthsLeft + ' month left)</div>' : '') +
+          '<div class="list-rows">' +
+            '<div class="list-row"><div><strong>Full Condition Repair</strong><div class="muted" style="font-size:12px;">Restore condition to 100 & add +4% value (1m)</div></div><button type="button" class="btn btn-sm btn-gold" data-upg="repair" data-pid="' + p.id + '"' + (p.activeRenovation || p.condition >= 98 || state.cash < repairCost ? ' disabled' : '') + '>' + formatINR(repairCost) + '</button></div>' +
+            upgRows +
+          '</div>' +
+          '<div class="row" style="margin-top:16px;justify-content:space-between;">' +
+            '<button type="button" class="btn btn-danger btn-sm" data-sell-prop="' + p.id + '">Sell Property (2% fee)</button>' +
+            '<button type="button" class="btn" data-close-modal="1">Done</button>' +
+          '</div>' +
+        '</div></div>';
+    }
+
+    mRoot.classList.remove('hidden');
+    mRoot.innerHTML = html;
+  }
+
+  /* =====================================================================
+     GAME LOOP & EVENT DELEGATION
+     ===================================================================== */
+  function startLoop() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    if (!state || state.speed <= 0 || state.ended || state.activeEvent) return;
+    var ms = state.speed === 1 ? 1500 : state.speed === 2 ? 780 : 380;
+    tickTimer = setInterval(function () {
+      if (!state || state.ended || state.activeEvent) { stopLoop(); return; }
+      var res = stepMonth(state);
+      if (res) {
+        if (Math.abs(res.net) > 0 && state.speed <= 2) spawnCashPopup(res.net);
+        if (state.month % 3 === 0 || state.ended || state.activeEvent) persistState(true);
+      }
+      renderMain();
+    }, ms);
+  }
+  function stopLoop() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+  function setSpeed(sp) {
+    if (!state) return;
+    state.speed = sp;
+    if (sp > 0) startLoop(); else stopLoop();
+    updateHeaderAndKpis();
+  }
+
+  function showTitle() {
+    stopLoop();
+    $('game-shell').classList.add('hidden');
+    $('title-screen').classList.remove('hidden');
+    var best = getBestScore();
+    $('best-score-label').textContent = best > 0 ? formatINR(best) : 'None yet';
+    var saved = loadSavedState();
+    $('btn-continue').classList.toggle('hidden', !saved || !!saved.ended);
+  }
+
+  function enterGame(s) {
+    state = s;
+    ui.tab = 'dashboard';
+    ui.activeModal = null;
+    $('title-screen').classList.add('hidden');
+    $('game-shell').classList.remove('hidden');
+    renderMain();
+    startLoop();
+  }
+
+  // Title Screen listeners
+  var chosenDiff = 'normal';
+  document.querySelectorAll('.diff-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      chosenDiff = btn.dataset.diff;
+      document.querySelectorAll('.diff-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+      $('diff-desc').textContent = DIFFICULTIES[chosenDiff].desc;
+    });
+  });
+
+  $('btn-start').addEventListener('click', function () {
+    var fresh = createNewGame(chosenDiff);
+    enterGame(fresh);
+    persistState(true);
+    playSfx('buy');
+  });
+  $('btn-continue').addEventListener('click', function () {
+    var saved = loadSavedState();
+    if (saved) enterGame(saved);
+  });
+  $('btn-howto').addEventListener('click', function () {
+    state = state || createNewGame('normal');
+    ui.activeModal = { kind: 'howto' };
+    renderModal();
+  });
+
+  // Top bar & utility controls
+  document.querySelectorAll('.nav-tab, .bnav-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      ui.tab = b.dataset.tab;
+      renderMain();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  });
+  document.querySelectorAll('.speed-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      setSpeed(Number(b.dataset.speed));
+    });
+  });
+  $('btn-step').addEventListener('click', function () {
+    if (!state || state.ended || state.activeEvent) return;
+    setSpeed(0);
+    var res = stepMonth(state);
+    if (res) { spawnCashPopup(res.net); playSfx(res.net >= 0 ? 'cash' : 'alert'); }
+    persistState(true);
+    renderMain();
+  });
+  $('btn-mute').addEventListener('click', function () {
+    if (!state) return;
+    state.muted = !state.muted;
+    updateHeaderAndKpis();
+    persistState(true);
+  });
+  $('btn-save-now').addEventListener('click', function () { persistState(false); });
+  $('btn-howto-in').addEventListener('click', function () { ui.activeModal = { kind: 'howto' }; renderModal(); });
+  $('btn-menu').addEventListener('click', function () { persistState(true); showTitle(); });
+  $('btn-reset').addEventListener('click', function () {
+    ui.activeModal = {
+      kind: 'confirm',
+      title: 'Reset Game?',
+      body: 'This will clear your current save and start a fresh 20-year Realty Rush run.',
+      okLabel: 'Reset Game',
+      action: 'reset'
+    };
+    renderModal();
+  });
+  $('tut-skip').addEventListener('click', function () {
+    if (state && state.tutorial) { state.tutorial.active = false; state.tutorial.completed = true; updateHeaderAndKpis(); persistState(true); }
+  });
+  $('tut-action').addEventListener('click', function () {
+    var act = $('tut-action').dataset.act;
+    if (act === 'step') { $('btn-step').click(); }
+    else { ui.tab = act; if (state && state.tutorial) state.tutorial.step = Math.min(3, state.tutorial.step + 1); renderMain(); }
+  });
+
+  // Delegated interactions across views & modals
+  document.addEventListener('click', function (e) {
+    var target = e.target.closest('button, [data-loc], [data-close-bg]');
+    if (!target || !state) return;
+
+    if (target.dataset.closeBg && e.target === target) { ui.activeModal = null; renderModal(); return; }
+    if (target.dataset.closeModal) { ui.activeModal = null; renderModal(); return; }
+
+    if (target.dataset.goto) { ui.tab = target.dataset.goto; renderMain(); return; }
+    if (target.dataset.loc) { ui.selectedLocality = target.dataset.loc; renderMain(); return; }
+    if (target.dataset.filterLoc) { ui.marketLocality = target.dataset.filterLoc; ui.tab = 'market'; renderMain(); return; }
+    if (target.dataset.mloc) { ui.marketLocality = target.dataset.mloc; renderMain(); return; }
+    if (target.dataset.mtype) { ui.marketType = target.dataset.mtype; renderMain(); return; }
+
+    if (target.dataset.openBuy) {
+      ui.buyDownPct = Math.round(calcCreditTerms(state).minDown * 100);
+      ui.activeModal = { kind: 'buy', listingId: target.dataset.openBuy };
+      renderModal(); return;
+    }
+    if (target.dataset.openNeg) {
+      ui.negOfferPct = 92;
+      ui.activeModal = { kind: 'negotiate', listingId: target.dataset.openNeg };
+      renderModal(); return;
+    }
+    if (target.dataset.openProp) {
+      ui.activeModal = { kind: 'property', propId: target.dataset.openProp };
+      renderModal(); return;
+    }
+    if (target.dataset.sellProp) {
+      var sp = getProperty(state, target.dataset.sellProp);
+      if (sp) {
+        var loan = getLoanForProp(state, sp.id);
+        var fee = Math.round(sp.value * 0.02);
+        var netEst = sp.value - fee - (loan ? loan.remaining : 0);
+        ui.activeModal = {
+          kind: 'confirm',
+          title: 'Sell ' + sp.title + '?',
+          body: 'Value ' + formatINR(sp.value) + ' minus 2% fee (' + formatINR(fee) + ')' + (loan ? ' and loan payoff (' + formatINR(loan.remaining) + ')' : '') + '. Estimated cash received: ' + formatINR(netEst) + '.',
+          okLabel: 'Sell Property',
+          action: 'sell',
+          propId: sp.id
+        };
+        renderModal();
+      }
+      return;
+    }
+    if (target.dataset.upg) {
+      var ur = startRenovation(state, target.dataset.pid, target.dataset.upg);
+      toast(ur.message, ur.ok ? 'good' : 'warn');
+      persistState(true);
+      renderMain(); return;
+    }
+    if (target.dataset.prepay) {
+      var pr = prepayLoan(state, target.dataset.prepay, Number(target.dataset.amt || 200000));
+      toast(pr.message, pr.ok ? 'good' : 'warn');
+      persistState(true);
+      renderMain(); return;
+    }
+    if (target.dataset.topup) {
+      var tr = takeTopUpLoan(state, target.dataset.topup, Number(target.dataset.amt || 200000));
+      toast(tr.message, tr.ok ? 'good' : 'warn');
+      persistState(true);
+      renderMain(); return;
+    }
+    if (target.dataset.evChoice !== undefined) {
+      var em = resolveEventChoice(state, Number(target.dataset.evChoice));
+      toast(em, 'info');
+      persistState(true);
+      renderMain(); return;
+    }
+
+    if (target.id === 'm-confirm-buy') {
+      var br = buyListing(state, target.dataset.id, ui.buyDownPct, ui.buyTenureYears);
+      toast(br.message, br.ok ? 'good' : 'bad');
+      if (br.ok) { ui.activeModal = null; ui.tab = 'portfolio'; persistState(true); }
+      renderMain(); return;
+    }
+    if (target.id === 'm-submit-offer') {
+      var lst = state.marketListings.filter(function (x) { return x.id === target.dataset.id; })[0];
+      if (!lst) return;
+      var offer = Math.round(lst.askPrice * ui.negOfferPct / 100);
+      var nr = negotiateListing(state, lst.id, offer);
+      toast(nr.message, nr.status === 'accepted' ? 'good' : nr.status === 'rejected' ? 'bad' : 'warn');
+      if (nr.status === 'accepted') {
+        playSfx('cash');
+        ui.activeModal = { kind: 'buy', listingId: lst.id };
+      }
+      renderModal(); return;
+    }
+    if (target.id === 'm-toggle-rent') {
+      var tp = getProperty(state, target.dataset.pid);
+      if (tp) {
+        tp.listedForRent = !tp.listedForRent;
+        tp.askRent = calcPropertyRentPotential(state, tp);
+        persistState(true);
+        renderMain();
+      }
+      return;
+    }
+    if (target.id === 'm-confirm-yes' && ui.activeModal && ui.activeModal.kind === 'confirm') {
+      var cm = ui.activeModal;
+      ui.activeModal = null;
+      if (cm.action === 'reset') {
+        clearSave();
+        enterGame(createNewGame(state ? state.difficulty : 'normal'));
+        persistState(true);
+        toast('Started a fresh 20-year run.', 'info');
+      } else if (cm.action === 'sell' && cm.propId) {
+        var sr = sellProperty(state, cm.propId);
+        toast(sr.message, sr.ok ? 'good' : 'warn');
+        persistState(true);
+        renderMain();
+      }
+      return;
+    }
+    if (target.id === 'm-end-restart') {
+      clearSave();
+      enterGame(createNewGame(state.difficulty));
+      persistState(true);
+      return;
+    }
+    if (target.id === 'm-end-title') {
+      showTitle();
+      return;
+    }
+  });
+
+  // Live range slider handlers inside modals
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'buy-dp') { ui.buyDownPct = Number(e.target.value); renderModal(); }
+    if (e.target.id === 'buy-ten') { ui.buyTenureYears = Number(e.target.value); renderModal(); }
+    if (e.target.id === 'neg-pct') { ui.negOfferPct = Number(e.target.value); renderModal(); }
+  });
+
+  // Tooltips (hover + tap friendly)
+  var tipPop = $('tooltip-pop');
+  function showTip(btn) {
+    var txt = btn.dataset.tip;
+    if (!txt) return;
+    tipPop.textContent = txt;
+    tipPop.classList.remove('hidden');
+    var r = btn.getBoundingClientRect();
+    var left = Math.max(12, Math.min(window.innerWidth - 292, r.left - 120));
+    var top = r.bottom + 8;
+    if (top + 80 > window.innerHeight) top = r.top - 84;
+    tipPop.style.left = left + 'px';
+    tipPop.style.top = Math.max(8, top) + 'px';
+  }
+  function hideTip() { tipPop.classList.add('hidden'); }
+  document.addEventListener('mouseover', function (e) { var t = e.target.closest('.tip'); if (t) showTip(t); });
+  document.addEventListener('mouseout', function (e) { if (e.target.closest('.tip')) hideTip(); });
+  document.addEventListener('focusin', function (e) { var t = e.target.closest('.tip'); if (t) showTip(t); });
+  document.addEventListener('focusout', function (e) { if (e.target.closest('.tip')) hideTip(); });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ui.activeModal) { ui.activeModal = null; renderModal(); }
+    if (!state || state.ended || state.activeEvent || $('title-screen').classList.contains('hidden') === false) return;
+    if (e.key === ' ') { e.preventDefault(); setSpeed(state.speed === 0 ? 1 : 0); }
+    if (e.key === 'n' || e.key === 'N') { $('btn-step').click(); }
+  });
+
+  // Boot
+  if (typeof window !== 'undefined') {
+    window.REALTY_RUSH_DEBUG = {
+      getState: function () { return state; },
+      createNewGame: createNewGame,
+      stepMonth: stepMonth,
+      calcNetWorth: calcNetWorth,
+      buyListing: buyListing,
+      sellProperty: sellProperty,
+      negotiateListing: negotiateListing,
+      startRenovation: startRenovation,
+      resolveEventChoice: resolveEventChoice
+    };
+    showTitle();
+  }
+})();
+</script>
+</body>
+</html>

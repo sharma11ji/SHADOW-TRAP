@@ -10,6 +10,9 @@ import {
 } from './constants';
 import { isConsecutiveDateKey } from './daily';
 import { submitLocalLeaderboardEntry } from './leaderboard';
+import { sanitizeCustomTouchLayout } from '../services/touchLayout';
+import { createDefaultRealtySave, sanitizeRealtySave } from './realty/progression';
+import { createDefaultTrollSave, sanitizeTrollSave } from './troll/progression';
 import {
   SECRET_BOSS_LEVEL,
   SECRET_MISSIONS,
@@ -144,11 +147,18 @@ export function createDefaultSave(): SaveData {
     touchControlStyle: 'buttons',
     touchControlOpacity: 0.9,
     touchControlMargin: 'normal',
+    touchJoystickSensitivity: 1.0,
+    hapticsEnabled: true,
     graphicsQuality: 'high',
     particleDensity: 'high',
     reducedShake: false,
+    reducedEffects: false,
+    weatherAudioEnabled: true,
     language: 'en',
     openWorld: createDefaultOpenWorldSave(),
+    trollMode: createDefaultTrollSave(),
+    realtyRush: createDefaultRealtySave(),
+    lastSelectedHomeGame: 'shadow',
     ngPlusUnlocked: false,
     ngPlusActive: false,
     ngPlusCycle: 0,
@@ -833,11 +843,27 @@ export function sanitizeSaveData(parsed: Partial<SaveData>): SaveData {
       parsed.touchControlMargin === 'compact' || parsed.touchControlMargin === 'wide'
         ? (parsed.touchControlMargin as TouchControlMargin)
         : ('normal' as TouchControlMargin),
+    customTouchLayout: sanitizeCustomTouchLayout(parsed.customTouchLayout),
+    touchJoystickSensitivity: Math.max(
+      0.5,
+      Math.min(
+        1.5,
+        Number.isFinite(Number(parsed.touchJoystickSensitivity))
+          ? Number(parsed.touchJoystickSensitivity)
+          : 1.0,
+      ),
+    ),
+    hapticsEnabled: parsed.hapticsEnabled !== false,
     graphicsQuality,
     particleDensity,
     reducedShake: Boolean(parsed.reducedShake),
+    reducedEffects: Boolean(parsed.reducedEffects),
+    weatherAudioEnabled: parsed.weatherAudioEnabled !== false,
     language: parsed.language === 'hi' ? 'hi' : 'en',
     openWorld: sanitizeOpenWorldSave(parsed.openWorld),
+    trollMode: sanitizeTrollSave(parsed.trollMode),
+    realtyRush: sanitizeRealtySave(parsed.realtyRush),
+    lastSelectedHomeGame: parsed.lastSelectedHomeGame === 'troll' ? 'troll' : 'shadow',
     ngPlusUnlocked: Boolean(
       parsed.ngPlusUnlocked ||
         completedLevels[TOTAL_LEVELS] ||

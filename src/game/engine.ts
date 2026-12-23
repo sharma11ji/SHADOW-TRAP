@@ -728,6 +728,7 @@ export function createSimulation(
     survivalWave: 1,
     survivalWaveTimer: 0,
     weather: level.weather ?? 'clear',
+    reducedEffects: Boolean(cfg.reducedEffects),
     lightningFlash: 0,
     lightningTimer: 3.8,
     ghostReplay: cfg.ghostReplay ?? null,
@@ -4491,9 +4492,11 @@ function updateWeatherAndGhost(sim: SimulationState, dt: number): void {
   if (isStorm && sim.graphicsQuality !== 'low') {
     sim.lightningTimer -= dt;
     if (sim.lightningTimer <= 0) {
-      sim.lightningFlash = 0.85;
+      sim.lightningFlash = sim.reducedEffects ? 0.22 : 0.85;
       sim.lightningTimer = 5.5 + Math.random() * 6.5;
-      addTrauma(sim, 0.14);
+      if (!sim.reducedEffects) {
+        addTrauma(sim, 0.14);
+      }
       pushEvent(sim, 'thunder', 0.8);
       pushEvent(sim, 'thunder_clap', 0.85);
     }

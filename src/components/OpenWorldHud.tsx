@@ -175,6 +175,9 @@ export const OpenWorldHud: React.FC<OpenWorldHudProps> = ({
           scale={save.touchSensitivity}
           opacity={save.touchControlOpacity ?? 0.9}
           margin={save.touchControlMargin ?? 'normal'}
+          customLayout={save.customTouchLayout}
+          joystickSensitivity={save.touchJoystickSensitivity ?? 1}
+          hapticsEnabled={save.hapticsEnabled !== false}
           dashEnabled
           dashCooldown={hud.dashCooldown}
           specialEnabled={Boolean(hud.equippedSpell)}
