@@ -43,6 +43,7 @@ interface GameHomeLayoutProps {
   onSettings: () => void;
   onProfile: () => void;
   onShop: () => void;
+  extraTopActions?: React.ReactNode;
 }
 
 /**
@@ -57,6 +58,7 @@ export const GameHomeLayout: React.FC<GameHomeLayoutProps> = ({
   onSettings,
   onProfile,
   onShop,
+  extraTopActions,
 }) => (
   <main
     data-testid={`home-page-${theme.id}`}
@@ -72,6 +74,7 @@ export const GameHomeLayout: React.FC<GameHomeLayoutProps> = ({
         <div className="shrink-0">{theme.title}</div>
 
         <div className="sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2 flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {extraTopActions}
           <button
             type="button"
             data-testid={theme.testIds.profile}

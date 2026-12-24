@@ -85,7 +85,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       testId="shop-modal"
       maxWidthClass="max-w-[960px]"
       closeLabel={hi ? 'बंद करें' : 'Close shop'}
-      headerRight={<CurrencyChips coins={save.totalCoins} gems={save.totalGems} />}
+      headerRight={
+        <CurrencyChips
+          coins={save.totalCoins}
+          embers={save.totalEmbers ?? 0}
+          gems={save.totalGems}
+        />
+      }
       tabs={tabs}
       activeTabId={tab}
       onSelectTab={(id) => setTab(id as ShopTab)}

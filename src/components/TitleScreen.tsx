@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Gift } from 'lucide-react';
 import { SKIN_BY_ID, TITLE_BG_IMAGE } from '../game/constants';
+import { evaluateLoginStreak } from '../game/loginStreak';
 import type { SaveData } from '../game/types';
 import { WEAPON_BY_ID } from '../game/v3data';
 import { GameHomeLayout } from './GameHomeLayout';
@@ -31,6 +32,7 @@ interface TitleScreenProps {
   onOpenSettings: () => void;
   onOpenProfile: () => void;
   onOpenShop: () => void;
+  onOpenLoginStreak?: () => void;
 }
 
 const SWIPE_THRESHOLD_PX = 42;
@@ -50,6 +52,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenSettings,
   onOpenProfile,
   onOpenShop,
+  onOpenLoginStreak,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
@@ -59,6 +62,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const skin = SKIN_BY_ID[save.selectedSkin];
   const weapon = WEAPON_BY_ID[save.equippedWeapon];
   const isTroll = selectedGame === 'troll';
+  const loginStreakEval = evaluateLoginStreak(save.loginStreak);
 
   const switchTo = useCallback(
     (next: HomeGameId) => {
@@ -271,6 +275,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             onSettings={onOpenSettings}
             onProfile={onOpenProfile}
             onShop={onOpenShop}
+            extraTopActions={
+              onOpenLoginStreak ? (
+                <button
+                  type="button"
+                  data-testid="title-login-streak-btn"
+                  onClick={onOpenLoginStreak}
+                  aria-label={hi ? 'दैनिक लॉगिन इनाम' : 'Daily Login Rewards'}
+                  title={hi ? 'दैनिक लॉगिन इनाम' : 'Daily Login Rewards'}
+                  className={`${UI.btnIcon} relative`}
+                >
+                  <Gift className="w-4 h-4 sm:w-5 sm:h-5 text-[#FB923C]" />
+                  {loginStreakEval.canClaim && (
+                    <span
+                      data-testid="login-streak-dot"
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FBBF24] border border-[#09090F]"
+                    />
+                  )}
+                </button>
+              ) : undefined
+            }
           />
         </div>
 

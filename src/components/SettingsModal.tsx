@@ -291,12 +291,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className={`${UI.card} p-2.5 flex items-center justify-between gap-2`}>
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F8FAFC]">
+              <Monitor className="w-4 h-4 text-[#38BDF8]" />
+              <span>{hi ? 'स्क्रीन शेक (Screen Shake)' : 'Screen Shake'}</span>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-screen-shake"
+              aria-pressed={!save.reducedShake}
+              onClick={() => onUpdateSettings({ reducedShake: !save.reducedShake })}
+              className={!save.reducedShake ? UI.btnPrimaryXs : UI.btnSecondarySm}
+            >
+              {!save.reducedShake ? (hi ? 'चालू' : 'ON') : hi ? 'बंद' : 'OFF'}
+            </button>
+          </div>
+
+          <div className={`${UI.card} p-2.5 flex items-center justify-between gap-2`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F8FAFC]">
               <ZapOff className="w-4 h-4 text-[#A78BFA]" />
-              <span>{hi ? 'कम चमक / फ़्लैश (Low FX)' : 'Reduced Effects & Flash'}</span>
+              <span>{hi ? 'कम मोशन व फ़्लैश (Reduced Motion)' : 'Reduced Motion & Flash'}</span>
             </div>
             <button
               type="button"
               data-testid="toggle-reduced-effects"
+              aria-pressed={Boolean(save.reducedEffects)}
               onClick={() => onUpdateSettings({ reducedEffects: !save.reducedEffects })}
               className={save.reducedEffects ? UI.btnPrimaryXs : UI.btnSecondarySm}
             >

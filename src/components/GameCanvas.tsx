@@ -138,16 +138,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       const sim = simRef.current;
       const boss = mpRoomRef.current?.boss;
       if (!sim || !boss) return;
-      sim.floatingTexts.push({
-        active: true,
-        x: boss.x + (Math.random() - 0.5) * 32,
-        y: boss.y - 24,
-        vy: -65,
-        life: 0.75,
-        maxLife: 0.75,
-        text: `${ev.damage}${ev.isCrit ? '!' : ''}`,
-        color: ev.isCrit ? '#FDE68A' : '#38BDF8',
-      });
+      const slot = sim.floatingTexts.find((f) => !f.active) ?? sim.floatingTexts[0];
+      if (slot) {
+        slot.active = true;
+        slot.x = boss.x + (Math.random() - 0.5) * 32;
+        slot.y = boss.y - 24;
+        slot.vy = -65;
+        slot.life = 0.75;
+        slot.maxLife = 0.75;
+        slot.text = `${ev.damage}${ev.isCrit ? '!' : ''}`;
+        slot.color = ev.isCrit ? '#FDE68A' : '#38BDF8';
+      }
       soundEngine.playEvents([{ type: ev.isCrit ? 'enemy_crit' : 'boss_hit', intensity: 1 }]);
     });
 
@@ -157,10 +158,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
   }, []);
 
-  // Live-update visual settings, weapon, and skin without restarting run
+  // Live-update visual & accessibility settings, weapon, and skin without restarting run
   useEffect(() => {
     if (simRef.current) {
       simRef.current.reducedShake = simConfig.reducedShake;
+      simRef.current.reducedEffects = Boolean(simConfig.reducedEffects);
+      simRef.current.particleDensity = simConfig.particleDensity ?? 'high';
       simRef.current.graphicsQuality = simConfig.graphicsQuality;
       simRef.current.skinId = simConfig.skinId;
       simRef.current.player.weaponId = simConfig.weaponId;
@@ -168,6 +171,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     }
   }, [
     simConfig.reducedShake,
+    simConfig.reducedEffects,
+    simConfig.particleDensity,
     simConfig.graphicsQuality,
     simConfig.skinId,
     simConfig.weaponId,

@@ -124,7 +124,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       testId="profile-modal"
       maxWidthClass="max-w-[860px]"
       closeLabel={hi ? 'बंद करें' : 'Close profile'}
-      headerRight={<CurrencyChips coins={save.totalCoins} gems={save.totalGems} />}
+      headerRight={
+        <CurrencyChips
+          coins={save.totalCoins}
+          embers={save.totalEmbers ?? 0}
+          gems={save.totalGems}
+        />
+      }
       tabs={tabs}
       activeTabId={activeTab}
       onSelectTab={(id) => setActiveTab(id as ProfileTab)}

@@ -12,6 +12,16 @@ import {
   updateEndlessSurvivalCorridor,
 } from './endlessSurvival';
 import {
+  MAX_COLLECT_POPUPS,
+  addTraumaValue,
+  computeDeathTimeScale,
+  decayTrauma,
+  getShakeIntensityForEvent,
+  resolveAccessibilityEffects,
+  smoothCameraFollow,
+  stepEmberCollectionFeedback,
+} from './gameFeel';
+import {
   computeLevelStars,
   createDefaultSkillTree,
   createDefaultUpgrades,
@@ -201,6 +211,43 @@ function createFloatingTextPool(): FloatingText[] {
   }));
 }
 
+function createCollectPopupPool(): NonNullable<SimulationState['collectPopups']> {
+  return Array.from({ length: MAX_COLLECT_POPUPS }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    life: 0,
+    maxLife: 0.28,
+    color: '#FDE047',
+    isGem: false,
+  }));
+}
+
+function spawnCollectPopup(
+  sim: SimulationState,
+  x: number,
+  y: number,
+  color: string,
+  isGem = false,
+): void {
+  const pool = sim.collectPopups;
+  if (!pool || pool.length === 0) return;
+  let slot = pool[0];
+  for (let i = 0; i < pool.length; i++) {
+    if (!pool[i].active) {
+      slot = pool[i];
+      break;
+    }
+  }
+  slot.active = true;
+  slot.x = x;
+  slot.y = y;
+  slot.maxLife = isGem ? 0.34 : 0.26;
+  slot.life = slot.maxLife;
+  slot.color = color;
+  slot.isGem = isGem;
+}
+
 function createNoisePulsePool(): NoisePulse[] {
   return Array.from({ length: 12 }, () => ({
     active: false,
@@ -260,10 +307,14 @@ export function spawnParticles(
   sizeMin = 2.5,
   sizeMax = 5.5,
 ): void {
-  const qualityFactor = sim.graphicsQuality === 'low' ? 0.45 : sim.graphicsQuality === 'medium' ? 0.75 : 1.0;
-  const densityFactor = getParticleDensityScale(sim.particleDensity);
-  const combinedScale = Math.min(qualityFactor, densityFactor);
-  const scaledCount = combinedScale < 1 ? Math.max(1, Math.ceil(count * combinedScale)) : count;
+  const profile = resolveAccessibilityEffects({
+    reducedShake: Boolean(sim.reducedShake),
+    reducedEffects: Boolean(sim.reducedEffects),
+    graphicsQuality: sim.graphicsQuality,
+    particleDensity: sim.particleDensity,
+  });
+  const scaledCount =
+    profile.particleScale < 1 ? Math.max(1, Math.ceil(count * profile.particleScale)) : count;
   for (let i = 0; i < scaledCount; i++) {
     const p = sim.particles[sim.particleCursor];
     sim.particleCursor = (sim.particleCursor + 1) % sim.particles.length;
@@ -335,8 +386,13 @@ function pushEvent(sim: SimulationState, type: GameEventType, intensity = 1): vo
 }
 
 function addTrauma(sim: SimulationState, amount: number): void {
-  const mult = sim.reducedShake ? 0.25 : 1;
-  sim.trauma = Math.min(1, sim.trauma + amount * mult);
+  const profile = resolveAccessibilityEffects({
+    reducedShake: Boolean(sim.reducedShake),
+    reducedEffects: Boolean(sim.reducedEffects),
+    graphicsQuality: sim.graphicsQuality,
+    particleDensity: sim.particleDensity,
+  });
+  sim.trauma = addTraumaValue(sim.trauma, amount, profile.shakeScale);
 }
 
 function createScarf(x: number, y: number): Array<{ x: number; y: number }> {
@@ -748,6 +804,13 @@ export function createSimulation(
     combatIntensity: 0,
     hitstopTimer: 0,
     trauma: 0,
+    shakeClock: 0,
+    damageFlashTimer: 0,
+    deathSlowMoActive: false,
+    deathFadeProgress: 0,
+    emberChainCount: 0,
+    emberChainTimer: 0,
+    collectPopups: createCollectPopupPool(),
     cameraX: Math.max(0, level.spawnX - 320),
     cameraY: 0,
     defeatReason: '',
@@ -989,27 +1052,58 @@ function triggerPlayerHit(sim: SimulationState, reason: string): void {
   } else {
     p.hearts = Math.max(0, p.hearts - 1);
   }
+  const lowerReason = reason.toLowerCase();
+  const isMajorObstacle =
+    lowerReason.includes('crusher') ||
+    lowerReason.includes('saw') ||
+    lowerReason.includes('pendulum') ||
+    lowerReason.includes('boss') ||
+    lowerReason.includes('abyss');
+  const isObstacle =
+    isMajorObstacle || lowerReason.includes('spike') || lowerReason.includes('trap');
+  const hitProfile = resolveAccessibilityEffects({
+    reducedShake: Boolean(sim.reducedShake),
+    reducedEffects: Boolean(sim.reducedEffects),
+    graphicsQuality: sim.graphicsQuality,
+    particleDensity: sim.particleDensity,
+  });
+
   sim.damageTaken += 1;
-  p.hitFlashTimer = 0.14;
-  sim.hitstopTimer = 0.065;
-  addTrauma(sim, 0.78);
+  p.hitFlashTimer = sim.reducedEffects ? 0.1 : 0.16;
+  sim.damageFlashTimer = sim.reducedEffects ? 0.16 : 0.24;
+  sim.hitstopTimer = p.hearts <= 0 ? 0.08 : isMajorObstacle ? 0.068 : 0.052;
+  addTrauma(
+    sim,
+    getShakeIntensityForEvent(
+      p.hearts <= 0
+        ? 'death'
+        : isMajorObstacle
+          ? 'major_impact'
+          : isObstacle
+            ? 'obstacle_damage'
+            : 'normal_damage',
+    ),
+  );
   sim.defeatReason = reason;
 
   const cx = p.x + p.w * 0.5;
   const cy = p.y + p.h * 0.5;
-  spawnShockwave(sim, cx, cy, 118, '#F43F5E', 0.48);
-  spawnParticles(sim, cx, cy, 24, '#F43F5E', 90, 310, 320, 3, 6.5);
-  spawnParticles(sim, cx, cy, 12, '#0A0610', 60, 220, 180, 3.5, 7);
-  pushEvent(sim, 'hurt', 1);
+  spawnShockwave(sim, cx, cy, isMajorObstacle ? 128 : 104, '#F43F5E', 0.44);
+  spawnParticles(sim, cx, cy, isMajorObstacle ? 22 : 16, '#F43F5E', 85, 290, 300, 2.5, 5.8);
+  spawnParticles(sim, cx, cy, 8, '#FCA5A5', 55, 195, 150, 2, 4.2);
+  pushEvent(sim, 'hurt', isMajorObstacle ? 1.15 : 1);
 
   if (p.hearts <= 0) {
     p.animState = 'dying';
-    p.animTimer = PHYSICS.deathAnimDuration;
+    p.animTimer = hitProfile.deathDurationSec;
     p.vx = -p.facing * 120;
     p.vy = -240;
-    spawnParticles(sim, cx, cy, 28, '#FBBF24', 50, 220, -40, 2.5, 5.5);
+    sim.damageFlashTimer = sim.reducedEffects ? 0.2 : 0.34;
+    sim.deathSlowMoActive = true;
+    sim.deathFadeProgress = 0;
+    spawnParticles(sim, cx, cy, 24, '#FBBF24', 50, 230, -35, 2.5, 5.2);
     sim.pendingEndPhase = 'gameover';
-    sim.endDelayTimer = PHYSICS.deathAnimDuration;
+    sim.endDelayTimer = hitProfile.deathDurationSec;
     pushEvent(sim, 'gameover', 1);
   } else if (
     (sim.gameMode === 'survival' || sim.gameMode === 'endless_survival') &&
@@ -1550,8 +1644,22 @@ function damageEnemy(
   }
 
   sim.hitstopTimer = Math.max(sim.hitstopTimer, stealthStrike || isCrit ? 0.064 : 0.036);
-  addTrauma(sim, stealthStrike || isCrit ? 0.3 : 0.14);
-  spawnParticles(sim, ex, ey, isCrit ? 16 : 9, isCrit ? '#FDE047' : '#FB7185', 55, 210, 180, 2.5, 5);
+  addTrauma(
+    sim,
+    getShakeIntensityForEvent(stealthStrike || isCrit ? 'enemy_crit' : 'enemy_hit'),
+  );
+  spawnParticles(
+    sim,
+    ex,
+    ey,
+    isCrit ? 15 : 9,
+    isCrit ? '#FDE047' : '#FB7185',
+    55,
+    210,
+    180,
+    2.4,
+    5,
+  );
   if (!stealthStrike) {
     spawnFloatingText(
       sim,
@@ -2238,9 +2346,9 @@ function updatePlayer(sim: SimulationState, input: InputState, dt: number): void
       p.onGround = false;
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
-      p.scaleX = 0.84;
-      p.scaleY = 1.18;
-      spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h, 5, '#CBD5E1', 35, 110, 120, 2, 4);
+      p.scaleX = 0.8;
+      p.scaleY = 1.22;
+      spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h, 6, '#CBD5E1', 35, 115, 120, 2, 4);
       pushEvent(sim, 'jump', 1);
     } else if (effectiveWallDir !== 0) {
       exitSlide(sim);
@@ -3943,7 +4051,7 @@ export function damageBoss(sim: SimulationState, amount = 1, isCrit = false, stu
   b.sealActive = false;
   sim.damageDealtThisRun += amount * 25;
   sim.hitstopTimer = 0.07;
-  addTrauma(sim, 0.65);
+  addTrauma(sim, getShakeIntensityForEvent('boss_hit'));
 
   const cx = b.x + b.w * 0.5;
   const cy = b.y + b.h * 0.5;
@@ -4361,7 +4469,7 @@ function updatePickupsAndGoal(sim: SimulationState): void {
   const py = p.y + p.h * 0.5;
   const magnetRadius = SKIN_BY_ID[sim.skinId].perk.coinMagnetRadius + sim.upgrades.treasure_magnet * 24;
 
-  // Coins
+  // Coins / Embers (with progressive visual/audio feedback; no score formula changes)
   for (const coin of sim.level.coins) {
     if (sim.coinsCollected.has(coin.id)) continue;
     const dx = coin.x - px;
@@ -4369,9 +4477,31 @@ function updatePickupsAndGoal(sim: SimulationState): void {
     if (dx * dx + dy * dy <= magnetRadius * magnetRadius) {
       sim.coinsCollected.add(coin.id);
       addShadowEnergy(sim, 4);
-      spawnParticles(sim, coin.x, coin.y, 7, '#FBBF24', 45, 130, 90, 2, 4);
-      spawnFloatingText(sim, coin.x, coin.y - 12, coin.secret ? '+1 SECRET' : '+1', '#FDE047');
-      pushEvent(sim, 'coin', 1);
+      const fb = stepEmberCollectionFeedback(
+        sim.emberChainCount ?? 0,
+        sim.emberChainTimer ?? 0,
+        Boolean(coin.secret),
+      );
+      sim.emberChainCount = fb.chainCount;
+      sim.emberChainTimer = fb.chainTimer;
+      spawnCollectPopup(sim, coin.x, coin.y, fb.ringColor, false);
+      if (fb.emitRing && !sim.reducedEffects) {
+        spawnShockwave(sim, coin.x, coin.y, fb.tier >= 3 ? 52 : 38, fb.ringColor, 0.28);
+      }
+      spawnParticles(
+        sim,
+        coin.x,
+        coin.y,
+        fb.particleCount,
+        fb.particleColor,
+        42,
+        fb.speedMax,
+        75,
+        1.8,
+        fb.sizeMax,
+      );
+      spawnFloatingText(sim, coin.x, coin.y - 12, fb.popupText, fb.popupColor);
+      pushEvent(sim, 'coin', fb.audioIntensity);
     }
   }
 
@@ -4384,8 +4514,9 @@ function updatePickupsAndGoal(sim: SimulationState): void {
     if (dx * dx + dy * dy <= gemR * gemR) {
       sim.gemsCollected.add(gem.id);
       addShadowEnergy(sim, 12);
-      spawnShockwave(sim, gem.x, gem.y, 54, '#38BDF8', 0.34);
-      spawnParticles(sim, gem.x, gem.y, 14, '#38BDF8', 55, 165, 60, 2.5, 5);
+      spawnCollectPopup(sim, gem.x, gem.y, '#7DD3FC', true);
+      spawnShockwave(sim, gem.x, gem.y, 56, '#38BDF8', 0.34);
+      spawnParticles(sim, gem.x, gem.y, 14, '#38BDF8', 55, 165, 60, 2.4, 5);
       spawnFloatingText(sim, gem.x, gem.y - 16, '+1 GEM', '#7DD3FC');
       pushEvent(sim, 'gem', 1);
     }
@@ -4544,9 +4675,30 @@ function updateWeatherAndGhost(sim: SimulationState, dt: number): void {
 }
 
 function updateEffects(sim: SimulationState, dt: number): void {
-  sim.trauma = Math.max(0, sim.trauma - dt * 1.9);
+  sim.shakeClock = (sim.shakeClock ?? 0) + dt;
+  sim.trauma = decayTrauma(sim.trauma, dt, 2.25);
 
-  for (const p of sim.particles) {
+  if ((sim.damageFlashTimer ?? 0) > 0) {
+    sim.damageFlashTimer = Math.max(0, (sim.damageFlashTimer ?? 0) - dt);
+  }
+  if ((sim.emberChainTimer ?? 0) > 0) {
+    sim.emberChainTimer = Math.max(0, (sim.emberChainTimer ?? 0) - dt);
+    if (sim.emberChainTimer <= 0) {
+      sim.emberChainCount = 0;
+    }
+  }
+
+  if (sim.collectPopups) {
+    for (let i = 0; i < sim.collectPopups.length; i++) {
+      const cp = sim.collectPopups[i];
+      if (!cp.active) continue;
+      cp.life -= dt;
+      if (cp.life <= 0) cp.active = false;
+    }
+  }
+
+  for (let i = 0; i < sim.particles.length; i++) {
+    const p = sim.particles[i];
     if (!p.active) continue;
     p.life -= dt;
     if (p.life <= 0) {
@@ -4558,7 +4710,8 @@ function updateEffects(sim: SimulationState, dt: number): void {
     p.y += p.vy * dt;
   }
 
-  for (const sw of sim.shockwaves) {
+  for (let i = 0; i < sim.shockwaves.length; i++) {
+    const sw = sim.shockwaves[i];
     if (!sw.active) continue;
     sw.life -= dt;
     if (sw.life <= 0) {
@@ -4569,13 +4722,15 @@ function updateEffects(sim: SimulationState, dt: number): void {
     sw.radius = 8 + (sw.maxRadius - 8) * (1 - (1 - prog) * (1 - prog));
   }
 
-  for (const g of sim.dashGhosts) {
+  for (let i = 0; i < sim.dashGhosts.length; i++) {
+    const g = sim.dashGhosts[i];
     if (!g.active) continue;
     g.life -= dt;
     if (g.life <= 0) g.active = false;
   }
 
-  for (const ft of sim.floatingTexts) {
+  for (let i = 0; i < sim.floatingTexts.length; i++) {
+    const ft = sim.floatingTexts[i];
     if (!ft.active) continue;
     ft.life -= dt;
     if (ft.life <= 0) {
@@ -4603,7 +4758,24 @@ export function stepSimulation(
 
   if (sim.pendingEndPhase !== null) {
     const p = sim.player;
-    p.animPhase = sim.pendingEndPhase === 'victory' ? 'victory' : 'death';
+    const isDeath = sim.pendingEndPhase === 'gameover';
+    const endProfile = resolveAccessibilityEffects({
+      reducedShake: Boolean(sim.reducedShake),
+      reducedEffects: Boolean(sim.reducedEffects),
+      graphicsQuality: sim.graphicsQuality,
+      particleDensity: sim.particleDensity,
+    });
+    // Brief death slow-motion affects ONLY the dying animation motion, never permanent timers or replay data
+    const deathSimDt = isDeath
+      ? dt *
+        computeDeathTimeScale(
+          sim.endDelayTimer,
+          endProfile.deathDurationSec,
+          endProfile.deathSlowMoMinScale,
+        )
+      : dt;
+
+    p.animPhase = isDeath ? 'death' : 'victory';
     p.animBlend = 1;
     p.animTimer = Math.max(0, p.animTimer - dt);
     if (p.animState === 'ascending') {
@@ -4615,16 +4787,22 @@ export function stepSimulation(
         spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 2, '#FEF08A', 20, 90, -120, 2, 4.5);
       }
     } else if (p.animState === 'dying') {
-      p.vy += 420 * dt;
-      p.x += p.vx * dt * 0.45;
-      p.y += p.vy * dt * 0.45;
-      if (Math.random() < 0.5) {
-        spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 2, '#FB7185', 25, 110, 60, 2.5, 5);
+      p.vy += 420 * deathSimDt;
+      p.x += p.vx * deathSimDt * 0.55;
+      p.y += p.vy * deathSimDt * 0.55;
+      sim.deathFadeProgress = Math.max(
+        0,
+        Math.min(1, 1 - sim.endDelayTimer / Math.max(0.05, endProfile.deathDurationSec)),
+      );
+      if (Math.random() < 0.4) {
+        spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 1, '#FB7185', 22, 100, 55, 2.2, 4.8);
       }
     }
-    updateEffects(sim, dt);
+    updateEffects(sim, isDeath ? dt * 0.72 + deathSimDt * 0.28 : dt);
     sim.endDelayTimer -= dt;
     if (sim.endDelayTimer <= 0) {
+      sim.deathSlowMoActive = false;
+      sim.deathFadeProgress = isDeath ? 1 : 0;
       sim.phase = sim.pendingEndPhase;
     }
     return;
@@ -4707,13 +4885,11 @@ export function stepSimulation(
 
   const targetCamX = sim.player.x + sim.player.facing * 90 - viewportW * 0.42;
   const maxCamX = Math.max(0, sim.level.width - viewportW);
-  const clampedCamX = Math.max(0, Math.min(maxCamX, targetCamX));
-  sim.cameraX += (clampedCamX - sim.cameraX) * Math.min(1, dt * 7.5);
+  sim.cameraX = smoothCameraFollow(sim.cameraX, targetCamX, dt, 8.2, 0, maxCamX);
 
   const targetCamY = sim.player.y - viewportH * 0.56;
   const maxCamY = Math.max(0, sim.level.height - viewportH);
-  const clampedCamY = Math.max(0, Math.min(maxCamY, targetCamY));
-  sim.cameraY += (clampedCamY - sim.cameraY) * Math.min(1, dt * 6);
+  sim.cameraY = smoothCameraFollow(sim.cameraY, targetCamY, dt, 6.4, 0, maxCamY);
 }
 
 export function buildRunStatsDelta(sim: SimulationState): RunStatsDelta {

@@ -590,10 +590,15 @@ export class SoundEngine {
         case 'footstep':
           this.playTone(150 * jitter, 95, 0.04, 'triangle', 0.035);
           break;
-        case 'coin':
-          this.playTone(880 * jitter, 1174 * jitter, 0.09, 'sine', 0.11);
-          this.playTone(1318 * jitter, 1568 * jitter, 0.12, 'triangle', 0.09, 0.05);
+        case 'coin': {
+          const pitch = Math.max(1, Math.min(1.45, ev.intensity ?? 1));
+          this.playTone(880 * pitch * jitter, 1174 * pitch * jitter, 0.085, 'sine', 0.11);
+          this.playTone(1318 * pitch * jitter, 1568 * pitch * jitter, 0.12, 'triangle', 0.09, 0.045);
+          if (pitch >= 1.18) {
+            this.playTone(1760 * pitch, 2093 * pitch, 0.14, 'sine', 0.055, 0.075);
+          }
           break;
+        }
         case 'gem':
           this.playTone(740, 1108, 0.12, 'sine', 0.13);
           this.playTone(1108, 1660, 0.2, 'triangle', 0.12, 0.07);
@@ -647,10 +652,12 @@ export class SoundEngine {
           this.playTone(329.63, 659.25, 0.26, 'triangle', 0.14, 0.14);
           this.playTone(523.25, 1046.5, 0.45, 'sine', 0.16, 0.28);
           break;
-        case 'hurt':
-          this.playTone(185, 62, 0.22, 'sawtooth', 0.16);
-          this.playTone(110, 48, 0.26, 'square', 0.09, 0.03);
+        case 'hurt': {
+          const impact = Math.max(0.9, Math.min(1.25, ev.intensity ?? 1));
+          this.playTone(190, 56, 0.21, 'sawtooth', 0.15 * impact);
+          this.playTone(112, 42, 0.24, 'square', 0.085 * impact, 0.02);
           break;
+        }
         case 'gate_unlock':
           this.playTone(330, 440, 0.14, 'triangle', 0.12);
           this.playTone(554.37, 659.25, 0.18, 'triangle', 0.12, 0.1);
@@ -663,8 +670,9 @@ export class SoundEngine {
           this.playTone(1046.5, 1046.5, 0.38, 'sine', 0.16, 0.38);
           break;
         case 'gameover':
-          this.playTone(261.63, 233.08, 0.22, 'sawtooth', 0.11, 0.06);
-          this.playTone(207.65, 164.81, 0.36, 'triangle', 0.12, 0.26);
+          this.playTone(220, 146.83, 0.28, 'sawtooth', 0.105, 0.04);
+          this.playTone(196, 130.81, 0.38, 'triangle', 0.12, 0.18);
+          this.playTone(110, 65.41, 0.48, 'sine', 0.13, 0.28);
           break;
         case 'mount_summon':
           this.playTone(220, 440, 0.16, 'triangle', 0.12);

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../game/types';
 import { getInstallGuideCopy, type InstallGuidePlatform } from '../services/pwaService';
+import type { WebUpdateStatus } from '../services/webAutoUpdate';
 import { UI } from './uiTokens';
 
 interface PWAInstallGuideModalProps {
@@ -140,65 +141,107 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
 };
 
 interface PWAUpdateToastProps {
+  status: WebUpdateStatus;
   language: Language;
-  applying: boolean;
-  onReload: () => void;
-  onDismiss: () => void;
+  version: string | null;
+  updatedToVersion: string | null;
+  onDismissUpdated: () => void;
 }
 
+/**
+ * Unobtrusive Smart Auto-Update indicator:
+ * - Silent during normal checks, background downloads, and offline states.
+ * - During active gameplay: tiny corner badge (never blocks HUD or controls).
+ * - At safe idle menu: sleek pill while saving progress and applying update.
+ * - After verified reload to matching buildId: brief confirmation pill.
+ */
 export const PWAUpdateToast: React.FC<PWAUpdateToastProps> = ({
+  status,
   language,
-  applying,
-  onReload,
-  onDismiss,
+  version,
+  updatedToVersion,
+  onDismissUpdated,
 }) => {
   const hi = language === 'hi';
 
-  return (
-    <div
-      className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-sm pointer-events-auto"
-      role="status"
-      aria-live="polite"
-      data-testid="pwa-sw-update-toast"
-    >
-      <div className={`${UI.panel} p-3.5 flex items-center justify-between gap-3`}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center text-[#38BDF8] shrink-0">
-            <RefreshCw className={`w-4 h-4 ${applying ? 'animate-spin' : ''}`} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-semibold text-[#F8FAFC] leading-tight">
-              {hi ? 'नया अपडेट तैयार है' : 'New version ready'}
-            </div>
-            <div className="text-[11px] text-[#94A3B8]">
-              {hi ? 'ताज़ा संस्करण लोड करें' : 'Reload to update SHADOW TRAP'}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={applying}
-            onClick={onReload}
-            className={UI.btnPrimarySm}
-          >
-            {applying ? (hi ? 'लोड...' : 'Updating...') : hi ? 'अपडेट' : 'Reload'}
-          </button>
-          {!applying && (
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label={hi ? 'बाद में अपडेट करें' : 'Dismiss update notice'}
-              className="w-8 h-8 rounded-lg bg-[#1A1C2B] hover:bg-[#23263A] text-[#94A3B8] hover:text-white flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+  if (status === 'waiting_safe_point') {
+    return (
+      <div
+        className="fixed top-3 right-3 z-40 pointer-events-none"
+        role="status"
+        aria-live="polite"
+        data-testid="pwa-sw-update-waiting"
+      >
+        <div className="px-2.5 py-1 rounded-full bg-[#121320]/88 border border-[#38BDF8]/35 backdrop-blur-sm flex items-center gap-1.5 text-[11px] font-medium text-[#CBD5E1] shadow-md">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] shrink-0" />
+          <span>
+            {hi
+              ? 'अपडेट तैयार · मेनू पर लागू होगा'
+              : `Update ready${version ? ` v${version}` : ''} · applies at menu`}
+          </span>
         </div>
       </div>
-    </div>
-  );
+    );
+  }
+
+  if (status === 'applying') {
+    return (
+      <div
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xs pointer-events-none"
+        role="status"
+        aria-live="polite"
+        data-testid="pwa-sw-update-toast"
+      >
+        <div className={`${UI.panel} px-3.5 py-2.5 flex items-center gap-2.5 shadow-xl`}>
+          <div className="w-7 h-7 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center text-[#38BDF8] shrink-0">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[#F8FAFC] leading-tight">
+              {hi
+                ? `अपडेट लागू हो रहा है${version ? ` (v${version})` : ''}…`
+                : `Updating${version ? ` to v${version}` : ''}…`}
+            </div>
+            <div className="text-[11px] text-[#94A3B8]">
+              {hi ? 'प्रगति सुरक्षित सहेजी जा रही है' : 'Saving progress safely'}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'updated' && updatedToVersion) {
+    return (
+      <div
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xs pointer-events-auto"
+        role="status"
+        aria-live="polite"
+        data-testid="pwa-sw-updated-toast"
+      >
+        <div className={`${UI.panel} px-3.5 py-2 flex items-center justify-between gap-2 shadow-lg`}>
+          <div className="flex items-center gap-2 text-xs font-medium text-[#F8FAFC] min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+            <span className="truncate">
+              {hi
+                ? `नए संस्करण v${updatedToVersion} पर अपडेट हुआ`
+                : `Updated to v${updatedToVersion}`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissUpdated}
+            aria-label={hi ? 'बंद करें' : 'Dismiss'}
+            className="text-[#94A3B8] hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 };
 
 interface PWAInstalledToastProps {

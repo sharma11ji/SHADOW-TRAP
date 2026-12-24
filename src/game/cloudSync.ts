@@ -1,3 +1,4 @@
+import { mergeLoginStreakState } from './loginStreak';
 import { createDefaultOpenWorldSave, mergeOpenWorldSave } from './openWorldSystems';
 import { mergeRealtySave } from './realty/progression';
 import { sanitizeSaveData } from './storage';
@@ -14,6 +15,7 @@ export interface SaveProgressFingerprint {
   xp: number;
   totalCoins: number;
   totalGems: number;
+  totalEmbers: number;
   bossesDefeated: number;
   ownedWeapons: number;
   openWorldScore: number;
@@ -42,6 +44,7 @@ export function fingerprintSave(save: SaveData): SaveProgressFingerprint {
     xp: save.xp,
     totalCoins: save.totalCoins,
     totalGems: save.totalGems,
+    totalEmbers: Math.max(0, Math.floor(Number(save.totalEmbers) || 0)),
     bossesDefeated: save.bossesDefeated.length,
     ownedWeapons: save.ownedWeapons.length,
     openWorldScore,
@@ -60,6 +63,7 @@ function progressScore(fp: SaveProgressFingerprint): number {
     fp.playerLevel * 120 +
     fp.ownedWeapons * 90 +
     fp.totalGems * 15 +
+    Math.min(fp.totalEmbers, 5000) * 2 +
     Math.min(fp.totalCoins, 10000) +
     fp.openWorldScore +
     fp.trollClearedCount * 80 +
@@ -114,7 +118,8 @@ export function evaluateCloudConflict(
     localFp.completedCount > cloudFp.completedCount ||
     localFp.bossesDefeated > cloudFp.bossesDefeated ||
     localFp.ownedWeapons > cloudFp.ownedWeapons ||
-    localFp.totalCoins > cloudFp.totalCoins;
+    localFp.totalCoins > cloudFp.totalCoins ||
+    localFp.totalEmbers > cloudFp.totalEmbers;
 
   if (cloudFp.updatedMs > localFp.updatedMs + 1500 && cloudScore > localScore && !localHasHigherMilestone) {
     return 'pull_cloud';
@@ -187,6 +192,7 @@ export function mergeSaveData(localSave: SaveData, cloudSave: SaveData): SaveDat
     unlockedLevel: Math.max(localSave.unlockedLevel, cloudSave.unlockedLevel),
     totalCoins: Math.max(localSave.totalCoins, cloudSave.totalCoins),
     totalGems: Math.max(localSave.totalGems, cloudSave.totalGems),
+    totalEmbers: Math.max(localSave.totalEmbers ?? 0, cloudSave.totalEmbers ?? 0),
     playerLevel: Math.max(localSave.playerLevel, cloudSave.playerLevel),
     xp:
       localSave.playerLevel > cloudSave.playerLevel
@@ -216,6 +222,7 @@ export function mergeSaveData(localSave: SaveData, cloudSave: SaveData): SaveDat
     bossesDefeated: union(localSave.bossesDefeated, cloudSave.bossesDefeated),
     completedDailyDates: union(localSave.completedDailyDates, cloudSave.completedDailyDates),
     dailyStreak: Math.max(localSave.dailyStreak, cloudSave.dailyStreak),
+    loginStreak: mergeLoginStreakState(localSave.loginStreak, cloudSave.loginStreak),
     unlockedAchievements: union(localSave.unlockedAchievements, cloudSave.unlockedAchievements),
     claimedAchievements: union(localSave.claimedAchievements, cloudSave.claimedAchievements),
     totalAbilitiesUsed: Math.max(localSave.totalAbilitiesUsed, cloudSave.totalAbilitiesUsed),

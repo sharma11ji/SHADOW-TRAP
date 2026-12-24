@@ -14,6 +14,11 @@ import {
 } from './livingWorldRenderer';
 import { drawPrecisionTrapsAndFloors } from './precisionTrapsRenderer';
 import { drawSpecialChallengesWorld } from './specialChallengesRenderer';
+import {
+  computeDamageFlashAlpha,
+  computeShakeOffset,
+  resolveAccessibilityEffects,
+} from './gameFeel';
 import type { SimulationState, SkinId, WorldTheme } from './types';
 
 interface BgCacheEntry {
@@ -124,10 +129,14 @@ export class GameRenderer {
     // 1. Pre-baked Painterly World Background
     this.drawBackground(ctx, sim, world, sim.cameraX, width, height, t);
 
-    // 2. Camera transform + trauma screen shake
-    const shakeMag = sim.trauma * sim.trauma * 13;
-    const shakeX = shakeMag > 0.1 ? (Math.sin(t * 97) * 0.7 + Math.cos(t * 53) * 0.3) * shakeMag : 0;
-    const shakeY = shakeMag > 0.1 ? (Math.cos(t * 89) * 0.7 + Math.sin(t * 61) * 0.3) * shakeMag : 0;
+    // 2. Camera transform + zero-drift trauma screen shake (uses unscaled shakeClock)
+    const fxProfile = resolveAccessibilityEffects({
+      reducedShake: Boolean(sim.reducedShake),
+      reducedEffects: Boolean(sim.reducedEffects),
+      graphicsQuality: sim.graphicsQuality,
+      particleDensity: sim.particleDensity,
+    });
+    const shake = computeShakeOffset(sim.trauma, sim.shakeClock ?? t, fxProfile.shakeScale, 11);
 
     const scale = Math.max(0.72, Math.min(1.22, height / 720));
     const viewW = width / scale;
@@ -135,8 +144,10 @@ export class GameRenderer {
 
     ctx.scale(scale, scale);
 
-    const camX = Math.max(0, Math.min(Math.max(0, sim.level.width - viewW), sim.cameraX)) + shakeX;
-    const camY = Math.max(-40, Math.min(Math.max(0, sim.level.height - viewH), sim.cameraY)) + shakeY;
+    const camX =
+      Math.max(0, Math.min(Math.max(0, sim.level.width - viewW), sim.cameraX)) + shake.x;
+    const camY =
+      Math.max(-40, Math.min(Math.max(0, sim.level.height - viewH), sim.cameraY)) + shake.y;
 
     ctx.translate(-camX, -camY);
 
@@ -227,6 +238,31 @@ export class GameRenderer {
       ctx.lineWidth = 10;
       ctx.strokeRect(5, 5, width - 10, height - 10);
       ctx.fillStyle = 'rgba(13, 38, 56, 0.14)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+
+    // Brief red impact flash (softened cleanly under Reduced Motion, zero blur filters)
+    const dmgAlpha = computeDamageFlashAlpha(
+      sim.damageFlashTimer ?? 0,
+      sim.reducedEffects ? 0.2 : 0.28,
+      fxProfile.maxFlashAlpha,
+    );
+    if (dmgAlpha > 0.005) {
+      ctx.save();
+      ctx.fillStyle = `rgba(244, 63, 94, ${(dmgAlpha * 0.48).toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = `rgba(251, 113, 133, ${Math.min(0.68, dmgAlpha * 1.9).toFixed(3)})`;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(7, 7, width - 14, height - 14);
+      ctx.restore();
+    }
+
+    // Smooth cinematic death fade leading into Game Over screen
+    const deathFade = sim.deathFadeProgress ?? 0;
+    if (deathFade > 0.01 && sim.pendingEndPhase === 'gameover') {
+      ctx.save();
+      ctx.fillStyle = `rgba(9, 9, 15, ${(Math.min(1, deathFade) * 0.56).toFixed(3)})`;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
@@ -1169,10 +1205,12 @@ export class GameRenderer {
       const spin = Math.max(0.32, Math.abs(Math.cos(t * 3.8 + coin.x * 0.03)));
       ctx.save();
       ctx.translate(coin.x, coin.y + bob);
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
-      ctx.fill();
+      if (sim.graphicsQuality !== 'low') {
+        ctx.fillStyle = coin.secret ? 'rgba(253, 224, 71, 0.30)' : 'rgba(251, 191, 36, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, coin.secret ? 17 : 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.scale(spin, 1);
       ctx.fillStyle = '#FBBF24';
       ctx.strokeStyle = '#090D12';
@@ -1186,6 +1224,32 @@ export class GameRenderer {
       ctx.arc(-2, -2, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    }
+
+    // Pooled ember/gem collection disappear & flash pop animations
+    if (sim.collectPopups) {
+      for (let i = 0; i < sim.collectPopups.length; i++) {
+        const cp = sim.collectPopups[i];
+        if (!cp.active) continue;
+        const norm = Math.max(0, cp.life / cp.maxLife);
+        const expand = 1 - norm;
+        ctx.save();
+        ctx.translate(cp.x, cp.y - expand * 8);
+        ctx.globalAlpha = norm;
+        if (sim.graphicsQuality !== 'low' && !sim.reducedEffects) {
+          ctx.strokeStyle = cp.color;
+          ctx.lineWidth = 2.2 * norm;
+          ctx.beginPath();
+          ctx.arc(0, 0, (cp.isGem ? 14 : 11) + expand * (cp.isGem ? 24 : 18), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const coreR = (cp.isGem ? 11 : 8.5) * (0.2 + norm * 0.9);
+        ctx.fillStyle = sim.reducedEffects ? cp.color : '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     for (const gem of sim.level.gems ?? []) {
@@ -1387,8 +1451,9 @@ export class GameRenderer {
       if (!e.dead && flash) {
         const cx = isFlying ? e.x : e.x + 18;
         const cy = isFlying ? e.y : e.y + 18;
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.88)';
-        ctx.lineWidth = 3;
+        const ringAlpha = sim.reducedEffects ? 0.36 : 0.85;
+        ctx.strokeStyle = `rgba(254, 240, 138, ${ringAlpha})`;
+        ctx.lineWidth = sim.reducedEffects ? 2 : 3;
         ctx.beginPath();
         ctx.arc(cx, cy, 22 + (0.14 - Math.min(0.14, e.hitFlashTimer)) * 85, 0, Math.PI * 2);
         ctx.stroke();
@@ -2151,11 +2216,21 @@ export class GameRenderer {
     }
 
     if (p.animState === 'dying') {
-      const prog = Math.min(1, p.animTimer / 0.78);
+      const total = Math.max(0.1, sim.reducedEffects ? 0.28 : 0.42);
+      const prog = Math.max(0, Math.min(1, 1 - p.animTimer / total));
+      const scaleOut = Math.max(0.35, 1 - prog * 0.42);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - prog);
-      ctx.translate(cx, bottomY - 21 - prog * 18);
-      ctx.rotate(prog * Math.PI * 1.4 * p.facing);
+      ctx.globalAlpha = Math.max(0, 1 - prog * 0.92);
+      ctx.translate(cx, bottomY - 21 - Math.sin(prog * Math.PI) * 16);
+      if (sim.graphicsQuality !== 'low' && !sim.reducedEffects) {
+        ctx.strokeStyle = `rgba(251, 113, 133, ${(1 - prog) * 0.7})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16 + prog * 34, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.scale(scaleOut, scaleOut);
+      ctx.rotate(prog * Math.PI * (sim.reducedEffects ? 0.5 : 1.25) * p.facing);
       ctx.fillStyle = '#FB7185';
       ctx.strokeStyle = '#FEF08A';
       ctx.lineWidth = 2.4;
@@ -2208,17 +2283,21 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // Warm lantern aura
-    const lanternX = cx + p.facing * 13;
-    const lanternY = bottomY - (p.isSliding ? 12 : 21);
-    ctx.fillStyle = p.transformed
-      ? 'rgba(232, 121, 249, 0.16)'
-      : p.invisTimer > 0
-        ? 'rgba(192, 132, 252, 0.14)'
-        : 'rgba(251, 191, 36, 0.12)';
-    ctx.beginPath();
-    ctx.arc(lanternX, lanternY, 64, 0, Math.PI * 2);
-    ctx.fill();
+    // Warm lantern aura (+ subtle warm glow during consecutive ember streaks)
+    if (sim.graphicsQuality !== 'low') {
+      const lanternX = cx + p.facing * 13;
+      const lanternY = bottomY - (p.isSliding ? 12 : 21);
+      const chain = sim.emberChainCount ?? 0;
+      const chainBoost = !sim.reducedEffects && chain >= 3 ? Math.min(0.14, (chain - 2) * 0.025) : 0;
+      ctx.fillStyle = p.transformed
+        ? 'rgba(232, 121, 249, 0.16)'
+        : p.invisTimer > 0
+          ? 'rgba(192, 132, 252, 0.14)'
+          : `rgba(251, 191, 36, ${(0.12 + chainBoost).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(lanternX, lanternY, 64 + chainBoost * 90, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Flowing cloth scarf
     if (p.scarfPoints.length > 1) {

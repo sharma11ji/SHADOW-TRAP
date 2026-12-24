@@ -1618,11 +1618,21 @@ export interface PlayerStats {
   timeAttackClears: number;
 }
 
+export interface DailyLoginStreakState {
+  currentStreak: number;
+  longestStreak: number;
+  lastClaimDateKey: string | null;
+  totalClaims: number;
+  lastRewardCoins?: number;
+  lastRewardEmbers?: number;
+}
+
 export interface SaveData {
   saveVersion: number;
   unlockedLevel: number;
   totalCoins: number;
   totalGems: number;
+  totalEmbers?: number;
   xp: number;
   playerLevel: number;
   ownedSkins: SkinId[];
@@ -1655,6 +1665,7 @@ export interface SaveData {
   bossesDefeated: number[];
   completedDailyDates: string[];
   dailyStreak: number;
+  loginStreak?: DailyLoginStreakState;
   unlockedAchievements: string[];
   claimedAchievements: string[];
   totalAbilitiesUsed: number;
@@ -1790,6 +1801,21 @@ export interface SimulationState {
   // Effects & Camera
   hitstopTimer: number;
   trauma: number;
+  shakeClock?: number;
+  damageFlashTimer?: number;
+  deathSlowMoActive?: boolean;
+  deathFadeProgress?: number;
+  emberChainCount?: number;
+  emberChainTimer?: number;
+  collectPopups?: Array<{
+    active: boolean;
+    x: number;
+    y: number;
+    life: number;
+    maxLife: number;
+    color: string;
+    isGem: boolean;
+  }>;
   cameraX: number;
   cameraY: number;
   defeatReason: string;

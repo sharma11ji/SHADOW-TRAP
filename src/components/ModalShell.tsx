@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coins, Gem, X } from 'lucide-react';
+import { Coins, Flame, Gem, X } from 'lucide-react';
 import { UI } from './uiTokens';
 
 export interface ModalTabItem {
@@ -34,16 +34,23 @@ interface ModalShellProps {
   children: React.ReactNode;
 }
 
-export const CurrencyChips: React.FC<{ coins?: number; gems?: number; extra?: React.ReactNode }> = ({
-  coins,
-  gems,
-  extra,
-}) => (
+export const CurrencyChips: React.FC<{
+  coins?: number;
+  gems?: number;
+  embers?: number;
+  extra?: React.ReactNode;
+}> = ({ coins, gems, embers, extra }) => (
   <div className="flex items-center gap-1.5 shrink-0">
     {coins !== undefined && (
       <span className={`${UI.chip} text-[#F8FAFC]`} aria-label={`${coins} coins`}>
         <Coins className="w-3.5 h-3.5 text-[#38BDF8]" />
         <span>{coins.toLocaleString()}</span>
+      </span>
+    )}
+    {embers !== undefined && (
+      <span className={`${UI.chip} text-[#F8FAFC]`} aria-label={`${embers} embers`}>
+        <Flame className="w-3.5 h-3.5 text-[#FB923C]" />
+        <span>{embers.toLocaleString()}</span>
       </span>
     )}
     {gems !== undefined && (

@@ -27,6 +27,9 @@ const CommunityLevelsModal = lazy(() =>
 const DailyChallengeModal = lazy(() =>
   import('./components/DailyChallengeModal').then((m) => ({ default: m.DailyChallengeModal })),
 );
+const DailyLoginStreakModal = lazy(() =>
+  import('./components/DailyLoginStreakModal').then((m) => ({ default: m.DailyLoginStreakModal })),
+);
 const EndlessSurvivalModal = lazy(() =>
   import('./components/EndlessSurvivalModal').then((m) => ({ default: m.EndlessSurvivalModal })),
 );
@@ -117,6 +120,11 @@ import { buildDailyChallengeLevel } from './game/daily';
 import { buildEndlessSurvivalInitialLevel } from './game/endlessSurvival';
 import { buildSurvivalArenaLevel, getLevel } from './game/levels';
 import { buildSpecialChallengeLevel } from './game/specialChallenges';
+import {
+  claimDailyLoginReward,
+  evaluateLoginStreak,
+  type ClaimLoginRewardResult,
+} from './game/loginStreak';
 import type {
   ChatMessage,
   CommunityLevelRecord,
@@ -201,6 +209,7 @@ import {
   usePWAInstall,
   useServiceWorkerUpdate,
 } from './hooks/usePWA';
+import { evaluateSafeReloadState } from './services/webAutoUpdate';
 
 function getAutostartConfig(): {
   autostart: boolean;
@@ -384,6 +393,8 @@ export default function App() {
   const [showModesModal, setShowModesModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showDailyModal, setShowDailyModal] = useState(false);
+  const [showLoginStreakModal, setShowLoginStreakModal] = useState(false);
+  const autoOpenedLoginStreakRef = useRef(false);
   const [showEndlessModal, setShowEndlessModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -403,12 +414,6 @@ export default function App() {
     appUpdateService.getSnapshot(),
   );
   const pwaInstall = usePWAInstall();
-  const swUpdate = useServiceWorkerUpdate(async () => {
-    persistSaveData(saveRef.current);
-    if (accountRef.current && navigator.onLine) {
-      await uploadCloudSaveToFirestore(saveRef.current);
-    }
-  });
 
   // SHADOW TRAP 5.0 Open World Adventure State
   const [openWorldActive, setOpenWorldActive] = useState<boolean>(
@@ -473,6 +478,42 @@ export default function App() {
   const accountRef = useRef<PlayerAccountProfile | null>(account);
   accountRef.current = account;
   const prevRoomStatusRef = useRef<string | null>(null);
+
+  const safeUpdateReloadDecision = useMemo(
+    () =>
+      evaluateSafeReloadState({
+        phase,
+        openWorldActive,
+        trollModeActive,
+        realtyRushActive,
+        inActiveMultiplayerMatch: multiplayerRoom?.status === 'playing',
+        showLevelEditor,
+        cloudSyncBusy,
+        hasCloudConflict: Boolean(cloudConflict),
+        hasActiveDialogue: Boolean(activeDialogue),
+      }),
+    [
+      phase,
+      openWorldActive,
+      trollModeActive,
+      realtyRushActive,
+      multiplayerRoom?.status,
+      showLevelEditor,
+      cloudSyncBusy,
+      cloudConflict,
+      activeDialogue,
+    ],
+  );
+
+  const swUpdate = useServiceWorkerUpdate({
+    safeToReload: safeUpdateReloadDecision.safeToReloadNow,
+    onBeforeReload: async () => {
+      persistSaveData(saveRef.current);
+      if (accountRef.current && navigator.onLine) {
+        await uploadCloudSaveToFirestore(saveRef.current);
+      }
+    },
+  });
 
   const touchBridgeRef = useRef<TouchInputBridge>({
     left: false,
@@ -684,6 +725,7 @@ export default function App() {
     showLevelsModal ||
     showModesModal ||
     showDailyModal ||
+    showLoginStreakModal ||
     showEndlessModal ||
     showAchievementsModal ||
     showOnlineHub ||
@@ -735,6 +777,10 @@ export default function App() {
     }
     if (showDailyModal) {
       setShowDailyModal(false);
+      return;
+    }
+    if (showLoginStreakModal) {
+      setShowLoginStreakModal(false);
       return;
     }
     if (showEndlessModal) {
@@ -888,6 +934,7 @@ export default function App() {
     setShowModesModal(false);
     setShowProfileModal(false);
     setShowDailyModal(false);
+    setShowLoginStreakModal(false);
     setShowEndlessModal(false);
     setShowAchievementsModal(false);
     setShowSettingsModal(false);
@@ -1090,6 +1137,7 @@ export default function App() {
     showModesModal ||
     showProfileModal ||
     showDailyModal ||
+    showLoginStreakModal ||
     showEndlessModal ||
     showAchievementsModal ||
     showSettingsModal ||
@@ -1731,6 +1779,52 @@ export default function App() {
     });
   }, []);
 
+  const handleClaimLoginReward = useCallback((): ClaimLoginRewardResult => {
+    soundEngine.unlock();
+    const res = claimDailyLoginReward(saveRef.current);
+    if (res.claimed) {
+      saveRef.current = res.nextSave;
+      persistSaveData(res.nextSave);
+      setSave(res.nextSave);
+      soundEngine.playEvents([{ type: res.isMilestone ? 'victory' : 'key', intensity: 1 }]);
+      if (accountRef.current && navigator.onLine) {
+        uploadCloudSaveToFirestore(res.nextSave).catch(() => {});
+      }
+    }
+    return res;
+  }, []);
+
+  // Gently greet returning or signed-in players once per session when a daily login reward is ready.
+  useEffect(() => {
+    if (autoOpenedLoginStreakRef.current) return;
+    if (bootConfig.autostart) return;
+    if (phase !== 'title' || selectedHomeGame !== 'shadow') return;
+    if (realtyRushActive || trollModeActive || openWorldActive) return;
+    if (anyOverlayModalOpen || showModesDrawer || showPWAInstallGuide) return;
+    const isReturningPlayer = Boolean(save.loginStreak?.lastClaimDateKey) || Boolean(account);
+    if (!isReturningPlayer) return;
+    if (!evaluateLoginStreak(save.loginStreak).canClaim) return;
+
+    const timer = window.setTimeout(() => {
+      if (autoOpenedLoginStreakRef.current) return;
+      autoOpenedLoginStreakRef.current = true;
+      setShowLoginStreakModal(true);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    bootConfig.autostart,
+    phase,
+    selectedHomeGame,
+    realtyRushActive,
+    trollModeActive,
+    openWorldActive,
+    anyOverlayModalOpen,
+    showModesDrawer,
+    showPWAInstallGuide,
+    save.loginStreak,
+    account,
+  ]);
+
   const handleClaimAllAchievements = useCallback(() => {
     soundEngine.unlock();
     setSave((prev) => {
@@ -2333,6 +2427,10 @@ export default function App() {
           onOpenSettings={() => setShowSettingsModal(true)}
           onOpenProfile={() => setShowProfileModal(true)}
           onOpenShop={() => setShowShopModal(true)}
+          onOpenLoginStreak={() => {
+            autoOpenedLoginStreakRef.current = true;
+            setShowLoginStreakModal(true);
+          }}
         />
       )}
 
@@ -2672,6 +2770,15 @@ export default function App() {
         />
       )}
 
+      {/* Daily Login Streak Rewards Modal */}
+      {showLoginStreakModal && (
+        <DailyLoginStreakModal
+          save={save}
+          onClaim={handleClaimLoginReward}
+          onClose={() => setShowLoginStreakModal(false)}
+        />
+      )}
+
       {/* Endless Survival Mode Modal */}
       {showEndlessModal && (
         <EndlessSurvivalModal
@@ -2787,17 +2894,14 @@ export default function App() {
         />
       )}
 
-      {/* Safe Service Worker Update Toast (new GitHub Pages deployment ready) */}
-      {swUpdate.needRefresh && (
-        <PWAUpdateToast
-          language={save.language}
-          applying={swUpdate.applyingUpdate}
-          onReload={() => {
-            void swUpdate.applyUpdate();
-          }}
-          onDismiss={swUpdate.dismissUpdate}
-        />
-      )}
+      {/* Smart Automatic Update Indicator (unobtrusive, zero manual update buttons) */}
+      <PWAUpdateToast
+        status={swUpdate.status}
+        language={save.language}
+        version={swUpdate.availableVersion}
+        updatedToVersion={swUpdate.updatedToVersion}
+        onDismissUpdated={swUpdate.dismissUpdatedNotice}
+      />
 
       {/* Graceful Mobile Landscape Orientation Guidance (dismissible on unsupported browsers) */}
       <RotateDeviceOverlay

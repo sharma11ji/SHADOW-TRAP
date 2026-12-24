@@ -9,6 +9,7 @@ import {
   WORLDS,
 } from './constants';
 import { isConsecutiveDateKey } from './daily';
+import { createDefaultLoginStreakState, sanitizeLoginStreakState } from './loginStreak';
 import { submitLocalLeaderboardEntry } from './leaderboard';
 import { sanitizeCustomTouchLayout } from '../services/touchLayout';
 import { createDefaultRealtySave, sanitizeRealtySave } from './realty/progression';
@@ -103,6 +104,7 @@ export function createDefaultSave(): SaveData {
     unlockedLevel: 1,
     totalCoins: 0,
     totalGems: 0,
+    totalEmbers: 0,
     xp: 0,
     playerLevel: 1,
     ownedSkins: ['lantern_wanderer'],
@@ -133,6 +135,7 @@ export function createDefaultSave(): SaveData {
     bossesDefeated: [],
     completedDailyDates: [],
     dailyStreak: 0,
+    loginStreak: createDefaultLoginStreakState(),
     unlockedAchievements: [],
     claimedAchievements: [],
     totalAbilitiesUsed: 0,
@@ -786,6 +789,7 @@ export function sanitizeSaveData(parsed: Partial<SaveData>): SaveData {
     unlockedLevel: Math.max(1, Math.min(TOTAL_LEVELS, Math.floor(Number(parsed.unlockedLevel) || 1))),
     totalCoins: Math.max(0, Math.floor(Number(parsed.totalCoins) || 0)),
     totalGems: Math.max(0, Math.floor(Number(parsed.totalGems) || 0)),
+    totalEmbers: Math.max(0, Math.floor(Number(parsed.totalEmbers) || 0)),
     xp: Math.max(0, Math.floor(Number(parsed.xp) || 0)),
     playerLevel: Math.max(1, Math.floor(Number(parsed.playerLevel) || 1)),
     ownedSkins,
@@ -816,6 +820,7 @@ export function sanitizeSaveData(parsed: Partial<SaveData>): SaveData {
     bossesDefeated,
     completedDailyDates: strArray(parsed.completedDailyDates),
     dailyStreak: Math.max(0, Math.floor(Number(parsed.dailyStreak) || 0)),
+    loginStreak: sanitizeLoginStreakState(parsed.loginStreak),
     unlockedAchievements: strArray(parsed.unlockedAchievements),
     claimedAchievements: strArray(parsed.claimedAchievements),
     totalAbilitiesUsed: Math.max(0, Math.floor(Number(parsed.totalAbilitiesUsed) || 0)),
