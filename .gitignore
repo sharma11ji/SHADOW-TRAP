@@ -8,7 +8,7 @@ coverage/
 *.log
 .env*
 !.env.example
-data/
+/data/
 *.jks
 *.keystore
 keystore.properties

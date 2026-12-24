@@ -9,7 +9,8 @@ import {
   computeRentalYield,
   validateBuyVsRentInputs,
 } from './calculations';
-import { MOCK_PROPERTY_DATASET } from '../data/mockData';
+import { MOCK_PROPERTY_DATASET } from '../dataset/mockData';
+import type { LocalityMetrics } from '../types';
 
 test('computeCAGR computes compound annual growth accurately and guards invalid inputs', () => {
   assert.equal(computeCAGR(100, 161.051, 5), 10);
@@ -43,7 +44,10 @@ test('computeAppreciationProjection returns 1, 3, 5, and 10 year horizons matchi
 });
 
 test('computeCircleRateSummary flags high deviations and calculates duty impact accurately', () => {
-  const dwarka = MOCK_PROPERTY_DATASET.localities.find((l) => l.id === 'ncr-dwarka')!;
+  const dwarka = MOCK_PROPERTY_DATASET.localities.find(
+    (l: LocalityMetrics) => l.id === 'ncr-dwarka',
+  );
+  assert.ok(dwarka, 'Expected ncr-dwarka locality in MOCK_PROPERTY_DATASET');
   const summary = computeCircleRateSummary(dwarka, 7, 1, 1000, 25);
   assert.ok(summary.gapPct > 50, `Expected high gap for Dwarka, got ${summary.gapPct}%`);
   assert.equal(summary.isFlagged, true);

@@ -2,7 +2,7 @@
  * Data access layer for Property Intelligence.
  * Currently serves realistic mock data; set `VITE_PROPERTY_API_URL` to connect a real backend.
  */
-import { MOCK_PROPERTY_DATASET } from '../data/mockData';
+import { MOCK_PROPERTY_DATASET } from '../dataset/mockData';
 import type { PropertyDataset } from '../types';
 
 const API_BASE_URL =
