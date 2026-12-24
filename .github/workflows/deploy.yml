@@ -38,7 +38,7 @@ jobs:
 
       - name: Build production bundle for GitHub Pages
         env:
-          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/shadow-trap/' }}
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/SHADOW-TRAP/' }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: bun run build
 
