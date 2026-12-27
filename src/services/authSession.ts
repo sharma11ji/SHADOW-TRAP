@@ -97,6 +97,101 @@ export function isPlayerAuthenticated(state: AuthSessionState): boolean {
   return state.status === 'authenticated' && state.user !== null;
 }
 
+export type ServiceHealth =
+  | 'idle'
+  | 'checking'
+  | 'connected'
+  | 'offline'
+  | 'not_configured'
+  | 'error';
+
+export type OnlineHubStatus =
+  | 'signed_out'
+  | 'signing_in'
+  | 'authenticated'
+  | 'connecting'
+  | 'online'
+  | 'connection_error';
+
+export interface OnlineHubStatusInput {
+  auth: AuthSessionState;
+  browserOnline: boolean;
+  firestoreHealth: ServiceHealth;
+  relayHealth: ServiceHealth;
+  wsConnected: boolean;
+}
+
+/**
+ * Returns true when running on a static host (e.g. GitHub Pages) with no
+ * configured external API backend URL (VITE_API_URL).
+ */
+export function isStaticHostWithoutBackend(hostname: string, apiBase: string): boolean {
+  if (apiBase.trim().length > 0) return false;
+  const host = hostname.trim().toLowerCase();
+  return (
+    host.endsWith('.github.io') ||
+    host.endsWith('.pages.dev') ||
+    host.endsWith('.netlify.app')
+  );
+}
+
+/**
+ * Computes the single honest status displayed in the Online Hub & Account UI.
+ * Never reports 'online' unless Firebase Auth, Firestore, and the live multiplayer
+ * backend WebSocket are ALL genuinely connected.
+ */
+export function deriveOnlineHubStatus(input: OnlineHubStatusInput): OnlineHubStatus {
+  const { auth, browserOnline, firestoreHealth, relayHealth, wsConnected } = input;
+
+  if (auth.busy) return 'signing_in';
+  if (auth.status === 'checking') return 'connecting';
+  if (!isPlayerAuthenticated(auth)) return 'signed_out';
+
+  if (!browserOnline) return 'connection_error';
+
+  // Full Online requires Firebase Auth + Firestore + Multiplayer Relay WS connected
+  if (firestoreHealth === 'connected' && relayHealth === 'connected' && wsConnected) {
+    return 'online';
+  }
+
+  if (
+    firestoreHealth === 'checking' ||
+    relayHealth === 'checking'
+  ) {
+    return 'connecting';
+  }
+
+  if (
+    firestoreHealth === 'error' ||
+    firestoreHealth === 'offline' ||
+    relayHealth === 'error' ||
+    relayHealth === 'offline' ||
+    relayHealth === 'not_configured'
+  ) {
+    return 'connection_error';
+  }
+
+  return 'authenticated';
+}
+
+export function getOnlineHubStatusLabel(status: OnlineHubStatus, language: Language = 'en'): string {
+  const hi = language === 'hi';
+  switch (status) {
+    case 'signed_out':
+      return hi ? 'साइन आउट' : 'Signed Out';
+    case 'signing_in':
+      return hi ? 'साइन इन...' : 'Signing In';
+    case 'authenticated':
+      return hi ? 'प्रमाणित' : 'Authenticated';
+    case 'connecting':
+      return hi ? 'कनेक्टिंग...' : 'Connecting';
+    case 'online':
+      return hi ? 'ऑनलाइन' : 'Online';
+    case 'connection_error':
+      return hi ? 'कनेक्शन त्रुटि' : 'Connection Error';
+  }
+}
+
 function extractAuthErrorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
     const code = (error as { code?: unknown }).code;
@@ -125,8 +220,13 @@ export function mapFirebaseAuthError(error: unknown, language: Language = 'en'):
         : 'Sign-in was cancelled. Tap Continue with Google to try again.';
     case 'auth/popup-blocked':
       return hi
-        ? 'ब्राउज़र ने साइन-इन पॉपअप ब्लॉक कर दिया। कृपया पॉपअप अनुमति दें और फिर से प्रयास करें।'
-        : 'Your browser blocked the sign-in popup. Please allow popups for this site and try again.';
+        ? 'ब्राउज़र ने साइन-इन पॉपअप ब्लॉक कर दिया। कृपया पॉपअप अनुमति दें या रीडायरेक्ट साइन-इन आज़माएँ।'
+        : 'Your browser blocked the sign-in popup. Allow popups for this site or retry sign-in.';
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      return hi
+        ? 'यह ब्राउज़र पॉपअप/स्टोरेज साइन-इन समर्थित नहीं करता। कृपया Chrome या Safari में खोलें।'
+        : 'This browser restricts sign-in storage or popups. Open in Chrome or Safari and retry.';
     case 'auth/network-request-failed':
       return hi
         ? 'नेटवर्क कनेक्शन त्रुटि। कृपया अपना इंटरनेट जांचें और पुनः प्रयास करें।'

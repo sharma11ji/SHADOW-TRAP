@@ -1,5 +1,6 @@
 import type { OpenWorldSaveState } from './openWorldTypes';
 import type { RealtyRushSaveState } from './realty/types';
+import type { ShadowRunnerSaveState } from './runner/types';
 import type { TrollModeSaveState } from './troll/types';
 
 export type WorldId = 'forest' | 'city' | 'underground' | 'castle' | 'shadow';
@@ -1356,6 +1357,7 @@ export type GameEventType =
 export interface GameEvent {
   type: GameEventType;
   intensity?: number;
+  pitch?: number;
 }
 
 export type DailyModifierId =
@@ -1685,6 +1687,7 @@ export interface SaveData {
   hapticsEnabled?: boolean;
   trollMode?: TrollModeSaveState;
   realtyRush?: RealtyRushSaveState;
+  shadowRunner?: ShadowRunnerSaveState;
   lastSelectedHomeGame?: 'shadow' | 'troll';
   graphicsQuality: GraphicsQuality;
   particleDensity?: ParticleDensity;

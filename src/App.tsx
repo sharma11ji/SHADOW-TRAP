@@ -96,7 +96,12 @@ const TrollModeShell = lazy(() =>
 const RealtyRushShell = lazy(() =>
   import('./components/realty/RealtyRushShell').then((m) => ({ default: m.RealtyRushShell })),
 );
+const ShadowRunnerShell = lazy(() =>
+  import('./components/runner/ShadowRunnerShell').then((m) => ({ default: m.ShadowRunnerShell })),
+);
 import type { RealtyRushSaveState } from './game/realty/types';
+import { applyRunnerRunToSave } from './game/runner/progression';
+import type { RunnerRunSummary } from './game/runner/types';
 import {
   createDefaultTrollSave,
   getContinueTrollLevel,
@@ -187,18 +192,28 @@ import {
   beginSignIn,
   completeSignOut,
   createInitialAuthSessionState,
+  deriveOnlineHubStatus,
   failSignIn,
   isPlayerAuthenticated,
   resolveFirebaseAuthUser,
   shouldShowAuthLoading,
   shouldShowLoginScreen,
   type AuthSessionState,
+  type ServiceHealth,
 } from './services/authSession';
+import type { User } from 'firebase/auth';
 import {
+  auth,
+  getFirestoreHealth,
+  markFirestoreOffline,
+  resolveGoogleRedirectSignIn,
   signInWithGoogleAccount,
   signOutFirebaseAccount,
   subscribeFirebaseAuth,
+  subscribeFirestoreHealth,
+  testFirestoreConnection,
   toAuthenticatedPlayer,
+  type FirestoreHealthSnapshot,
 } from './services/firebase';
 import { onlineClient, type WsConnectionStatus } from './services/onlineClient';
 import { appUpdateService } from './services/appUpdateService';
@@ -216,10 +231,18 @@ function getAutostartConfig(): {
   level: number | null;
   mode: GameMode;
   openWorld: boolean;
+  shadowRunner: boolean;
   dungeonId: string | null;
 } {
   if (typeof window === 'undefined') {
-    return { autostart: false, level: null, mode: 'campaign', openWorld: false, dungeonId: null };
+    return {
+      autostart: false,
+      level: null,
+      mode: 'campaign',
+      openWorld: false,
+      shadowRunner: false,
+      dungeonId: null,
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const autostart = params.get('autostart') === '1';
@@ -230,6 +253,7 @@ function getAutostartConfig(): {
       : null;
   const rawMode = params.get('mode');
   const openWorld = rawMode === 'open_world';
+  const shadowRunner = rawMode === 'runner' || rawMode === 'shadow_runner';
   const dungeonId = params.get('dungeon');
   const mode: GameMode =
     rawMode === 'survival' ||
@@ -238,7 +262,7 @@ function getAutostartConfig(): {
     rawMode === 'shadow_challenge'
       ? rawMode
       : 'campaign';
-  return { autostart, level, mode, openWorld, dungeonId };
+  return { autostart, level, mode, openWorld, shadowRunner, dungeonId };
 }
 
 function getInitialHud(
@@ -445,19 +469,33 @@ export default function App() {
   const trollBackRef = useRef<(() => boolean) | null>(null);
   const [realtyRushActive, setRealtyRushActive] = useState(false);
   const realtyBackRef = useRef<(() => void) | null>(null);
+  const [shadowRunnerActive, setShadowRunnerActive] = useState<boolean>(
+    () => bootConfig.shadowRunner,
+  );
+  const runnerBackRef = useRef<(() => boolean) | null>(null);
 
   // SHADOW TRAP 4.0 Online, Cloud Save, Custom Level & Multiplayer State
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [wsStatus, setWsStatus] = useState<WsConnectionStatus>('offline');
+  const [firestoreHealth, setFirestoreHealth] = useState<FirestoreHealthSnapshot>(() =>
+    getFirestoreHealth(),
+  );
+  const [relayHealth, setRelayHealth] = useState<ServiceHealth>(() =>
+    onlineClient.isBackendConfigured() ? 'idle' : 'not_configured',
+  );
+  const [relayError, setRelayError] = useState<string | null>(() =>
+    onlineClient.isBackendConfigured()
+      ? null
+      : 'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+  );
   const [onlineCount, setOnlineCount] = useState(0);
   const landscape = useLandscapeOrientation();
   const [authSession, setAuthSession] = useState<AuthSessionState>(() =>
     createInitialAuthSessionState(),
   );
   const [account, setAccount] = useState<PlayerAccountProfile | null>(null);
-  const [firebaseEmail, setFirebaseEmail] = useState<string | null>(null);
   const [multiplayerRoom, setMultiplayerRoom] = useState<MultiplayerRoomState | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -484,7 +522,7 @@ export default function App() {
       evaluateSafeReloadState({
         phase,
         openWorldActive,
-        trollModeActive,
+        trollModeActive: trollModeActive || shadowRunnerActive,
         realtyRushActive,
         inActiveMultiplayerMatch: multiplayerRoom?.status === 'playing',
         showLevelEditor,
@@ -496,6 +534,7 @@ export default function App() {
       phase,
       openWorldActive,
       trollModeActive,
+      shadowRunnerActive,
       realtyRushActive,
       multiplayerRoom?.status,
       showLevelEditor,
@@ -650,14 +689,34 @@ export default function App() {
     }
   }, [phase, levelNumber, gameMode, survivalWorld, customLevelDef, activeDailyChallenge]);
 
-  // Track browser online / offline status (online-only PWA pauses active runs if disconnected)
+  // Subscribe to Firestore connectivity health so Online Hub always reflects real DB state
+  useEffect(() => {
+    return subscribeFirestoreHealth(setFirestoreHealth);
+  }, []);
+
+  // Track browser online / offline status and recover services automatically on reconnect
+  const connectOnlineServicesRef = useRef<
+    ((user: User, opts?: { force?: boolean }) => Promise<void>) | null
+  >(null);
   useEffect(() => {
     const onOnline = () => {
       setIsOnline(true);
       appUpdateService.checkForUpdate('resume');
+      void testFirestoreConnection(true);
+      if (auth.currentUser && connectOnlineServicesRef.current) {
+        void connectOnlineServicesRef.current(auth.currentUser, { force: true });
+      }
     };
     const onOffline = () => {
       setIsOnline(false);
+      markFirestoreOffline();
+      onlineClient.pauseSocket();
+      setRelayHealth((prev) => (prev === 'not_configured' ? 'not_configured' : 'offline'));
+      setRelayError((prev) =>
+        onlineClient.isBackendConfigured()
+          ? 'Device is offline. Multiplayer will reconnect automatically when back online.'
+          : prev,
+      );
       setPhase((prev) => (prev === 'playing' ? 'paused' : prev));
     };
     window.addEventListener('online', onOnline);
@@ -715,6 +774,7 @@ export default function App() {
 
   // Android Back Navigation support: close active overlay or pause gameplay instead of closing PWA
   const hasBackTarget =
+    shadowRunnerActive ||
     trollModeActive ||
     realtyRushActive ||
     showPWAInstallGuide ||
@@ -739,6 +799,10 @@ export default function App() {
     phase === 'paused';
 
   useAndroidBackNavigation(hasBackTarget, () => {
+    if (shadowRunnerActive) {
+      runnerBackRef.current?.();
+      return;
+    }
     if (realtyRushActive) {
       realtyBackRef.current?.();
       return;
@@ -887,33 +951,119 @@ export default function App() {
     }
   }, []);
 
-  // Subscribe to Firebase Authentication state (Google Sign-In with browserLocalPersistence)
+  const connectOnlineServices = useCallback(
+    async (user: User, opts?: { force?: boolean }) => {
+      const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!browserOnline) {
+        markFirestoreOffline();
+        if (onlineClient.isBackendConfigured()) {
+          setRelayHealth('offline');
+          setRelayError('Device is offline. Check your internet connection and retry.');
+        }
+        return;
+      }
+
+      // 1. Verify Firestore connectivity directly (powers Cloud Save even without Node backend)
+      const firestorePromise = testFirestoreConnection(Boolean(opts?.force));
+
+      // 2. Connect optional Node/Express + WebSocket multiplayer relay if configured
+      if (!onlineClient.isBackendConfigured()) {
+        setRelayHealth('not_configured');
+        setRelayError(
+          'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+        );
+      } else {
+        setRelayHealth('checking');
+        setRelayError(null);
+        try {
+          const idToken = await user.getIdToken(Boolean(opts?.force));
+          const profile = await onlineClient.authenticateWithFirebase(idToken, {
+            username: user.displayName || undefined,
+            skinId: saveRef.current.selectedSkin,
+            weaponId: saveRef.current.equippedWeapon,
+          });
+          setRelayHealth('connected');
+          setRelayError(null);
+          void syncPublicPlayerProfileToFirestore(profile).catch(() => {});
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : 'Unable to reach multiplayer server.';
+          setRelayHealth(onlineClient.isBackendConfigured() ? 'error' : 'not_configured');
+          setRelayError(message);
+        }
+      }
+
+      // 3. Sync Firestore Cloud Save automatically for verified Google accounts
+      const firestoreOk = await firestorePromise;
+      if (firestoreOk && user.emailVerified && navigator.onLine) {
+        void checkAndSyncCloudSave(true);
+      }
+    },
+    [checkAndSyncCloudSave],
+  );
+  connectOnlineServicesRef.current = connectOnlineServices;
+
+  const handleRetryOnlineConnection = useCallback(async () => {
+    const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    setIsOnline(browserOnline);
+    if (!browserOnline) {
+      markFirestoreOffline();
+      setRelayHealth(onlineClient.isBackendConfigured() ? 'offline' : 'not_configured');
+      setRelayError(
+        onlineClient.isBackendConfigured()
+          ? 'Device is offline. Check your internet connection and retry.'
+          : 'Multiplayer server is not configured for this static host (set VITE_API_URL to connect).',
+      );
+      return;
+    }
+    if (auth.currentUser) {
+      await connectOnlineServices(auth.currentUser, { force: true });
+    } else {
+      await testFirestoreConnection(true);
+    }
+  }, [connectOnlineServices]);
+
+  // Subscribe to Firebase Authentication state (Google Sign-In with browserLocalPersistence & redirect recovery)
   useEffect(() => {
-    return subscribeFirebaseAuth(async (user) => {
+    let authResolved = false;
+    // Prevent infinite loading screen if Firebase Auth stalls on restricted storage/network
+    const fallbackTimer = window.setTimeout(() => {
+      if (!authResolved) {
+        setAuthSession((prev) =>
+          prev.status === 'checking' ? resolveFirebaseAuthUser(prev, null) : prev,
+        );
+      }
+    }, 8000);
+
+    // Resolve pending redirect result on top-level browsers (Android Chrome / GitHub Pages)
+    void resolveGoogleRedirectSignIn().catch((err) => {
+      setAuthSession((prev) => failSignIn(prev, err, saveRef.current.language));
+    });
+
+    const unsub = subscribeFirebaseAuth((user) => {
+      authResolved = true;
+      window.clearTimeout(fallbackTimer);
       const authPlayer = toAuthenticatedPlayer(user);
       setAuthSession((prev) => resolveFirebaseAuthUser(prev, authPlayer));
       if (!user) {
-        setFirebaseEmail(null);
+        onlineClient.disconnect();
         setAccount(null);
+        setRelayHealth(onlineClient.isBackendConfigured() ? 'idle' : 'not_configured');
+        setRelayError(
+          onlineClient.isBackendConfigured()
+            ? null
+            : 'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+        );
         return;
       }
-      setFirebaseEmail(user.email || null);
-      try {
-        const idToken = await user.getIdToken();
-        const profile = await onlineClient.authenticateWithFirebase(idToken, {
-          username: user.displayName || undefined,
-          skinId: saveRef.current.selectedSkin,
-          weaponId: saveRef.current.equippedWeapon,
-        });
-        void syncPublicPlayerProfileToFirestore(profile).catch(() => {});
-      } catch {
-        // Static hosting (e.g. GitHub Pages) or offline backend: Firebase Auth & Firestore continue smoothly
-      }
-      if (user.emailVerified && navigator.onLine) {
-        void checkAndSyncCloudSave(true);
-      }
+      void connectOnlineServices(user);
     });
-  }, [checkAndSyncCloudSave]);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsub();
+    };
+  }, [connectOnlineServices]);
 
   // Pause active run if mobile portrait rotate prompt appears
   useEffect(() => {
@@ -1007,7 +1157,28 @@ export default function App() {
   // Subscribe to real-time WebSocket multiplayer, chat, and invites
   useEffect(() => {
     const unsubs = [
-      onlineClient.on('status', (st) => setWsStatus(st)),
+      onlineClient.on('status', (st) => {
+        setWsStatus(st);
+        if (st === 'connected') {
+          setRelayHealth('connected');
+          setRelayError(null);
+        } else if (st === 'connecting' || st === 'reconnecting') {
+          setRelayHealth('checking');
+        } else if (st === 'not_configured') {
+          setRelayHealth('not_configured');
+          setRelayError(
+            onlineClient.getLastError() ||
+              'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+          );
+        } else if (st === 'error') {
+          setRelayHealth('error');
+          setRelayError(
+            onlineClient.getLastError() || 'Unable to connect to multiplayer server.',
+          );
+        } else if (st === 'offline' && onlineClient.isBackendConfigured()) {
+          setRelayHealth(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle');
+        }
+      }),
       onlineClient.on('profile', (prof) => setAccount(prof)),
       onlineClient.on('onlineCount', (cnt) => setOnlineCount(cnt)),
       onlineClient.on('roomError', (err) => setRoomError(err)),
@@ -1677,6 +1848,42 @@ export default function App() {
     setSave(nextSave);
   }, []);
 
+  const handleOpenShadowRunner = useCallback(() => {
+    soundEngine.unlock();
+    setShowModesDrawer(false);
+    setShowModesModal(false);
+    setPhase('title');
+    setShadowRunnerActive(true);
+  }, []);
+
+  const handleRunnerRunFinished = useCallback((summary: RunnerRunSummary) => {
+    const prev = saveRef.current;
+    const nextSave: SaveData = {
+      ...prev,
+      totalCoins: prev.totalCoins + summary.coinsEarned,
+      totalEmbers: (prev.totalEmbers ?? 0) + summary.embersCollected,
+      shadowRunner: applyRunnerRunToSave(prev.shadowRunner, summary),
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    persistSaveData(nextSave);
+    if (accountRef.current && navigator.onLine) {
+      uploadCloudSaveToFirestore(nextSave).catch(() => {});
+    }
+  }, []);
+
+  const handleRunnerSelectOrBuySkin = useCallback((skinId: SkinId) => {
+    const res = purchaseOrEquipSkin(saveRef.current, skinId);
+    if (!res.success) return;
+    saveRef.current = res.nextSave;
+    setSave(res.nextSave);
+    persistSaveData(res.nextSave);
+    if (accountRef.current && navigator.onLine) {
+      uploadCloudSaveToFirestore(res.nextSave).catch(() => {});
+    }
+  }, []);
+
   const handleUpdateTrollTouchSettings = useCallback((touchSettings: TrollTouchSettings) => {
     const prev = saveRef.current;
     const nextSave: SaveData = {
@@ -1799,7 +2006,7 @@ export default function App() {
     if (autoOpenedLoginStreakRef.current) return;
     if (bootConfig.autostart) return;
     if (phase !== 'title' || selectedHomeGame !== 'shadow') return;
-    if (realtyRushActive || trollModeActive || openWorldActive) return;
+    if (realtyRushActive || trollModeActive || openWorldActive || shadowRunnerActive) return;
     if (anyOverlayModalOpen || showModesDrawer || showPWAInstallGuide) return;
     const isReturningPlayer = Boolean(save.loginStreak?.lastClaimDateKey) || Boolean(account);
     if (!isReturningPlayer) return;
@@ -1818,6 +2025,7 @@ export default function App() {
     realtyRushActive,
     trollModeActive,
     openWorldActive,
+    shadowRunnerActive,
     anyOverlayModalOpen,
     showModesDrawer,
     showPWAInstallGuide,
@@ -1968,26 +2176,14 @@ export default function App() {
     setAuthSession((prev) => beginSignIn(prev));
     try {
       const user = await signInWithGoogleAccount();
+      // Redirect flow initiated on top-level browser (Android Chrome / GitHub Pages)
+      if (!user) return;
       setAuthSession((prev) => resolveFirebaseAuthUser(prev, toAuthenticatedPlayer(user)));
-      setFirebaseEmail(user.email || null);
-      try {
-        const idToken = await user.getIdToken();
-        const profile = await onlineClient.authenticateWithFirebase(idToken, {
-          username: user.displayName || undefined,
-          skinId: saveRef.current.selectedSkin,
-          weaponId: saveRef.current.equippedWeapon,
-        });
-        void syncPublicPlayerProfileToFirestore(profile).catch(() => {});
-      } catch {
-        // Optional multiplayer relay unavailable on static hosting; Firebase session stays active
-      }
-      if (user.emailVerified && navigator.onLine) {
-        void checkAndSyncCloudSave(true);
-      }
+      await connectOnlineServices(user);
     } catch (err) {
       setAuthSession((prev) => failSignIn(prev, err, saveRef.current.language));
     }
-  }, [checkAndSyncCloudSave]);
+  }, [connectOnlineServices]);
 
   const handleSignOut = useCallback(async () => {
     onlineClient.disconnect();
@@ -2003,7 +2199,12 @@ export default function App() {
     setCloudConflict(null);
     setCloudSyncMessage(null);
     setAccount(null);
-    setFirebaseEmail(null);
+    setRelayHealth(onlineClient.isBackendConfigured() ? 'idle' : 'not_configured');
+    setRelayError(
+      onlineClient.isBackendConfigured()
+        ? null
+        : 'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+    );
     soundEngine.stopMusic();
     setPhase('title');
     try {
@@ -2386,8 +2587,23 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* Shadow Run 3D-style Mobile Endless Runner (Portrait-First) */}
+      {shadowRunnerActive && (
+        <Suspense fallback={<div className="fixed inset-0 bg-[#09090F]" />}>
+          <ShadowRunnerShell
+            save={save}
+            autostart={bootConfig.shadowRunner && bootConfig.autostart}
+            backHandlerRef={runnerBackRef}
+            onToggleMute={handleToggleSound}
+            onSelectOrBuySkin={handleRunnerSelectOrBuySkin}
+            onRunFinished={handleRunnerRunFinished}
+            onExit={() => setShadowRunnerActive(false)}
+          />
+        </Suspense>
+      )}
+
       {/* Campaign / PvP / Raid / Modes Game Canvas (mounted when active / paused / end modal) */}
-      {!realtyRushActive && !trollModeActive && !openWorldActive && phase !== 'title' && (
+      {!shadowRunnerActive && !realtyRushActive && !trollModeActive && !openWorldActive && phase !== 'title' && (
         <Suspense fallback={<div className="fixed inset-0 bg-[#09090F]" />}>
           <GameCanvas
             levelNumber={levelNumber}
@@ -2410,7 +2626,7 @@ export default function App() {
       )}
 
       {/* Two-Page Game Switcher Home Screen */}
-      {!realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && (
+      {!shadowRunnerActive && !realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && (
         <TitleScreen
           save={save}
           selectedGame={selectedHomeGame}
@@ -2435,10 +2651,12 @@ export default function App() {
       )}
 
       {/* Compact Modes Drawer (keeps Title Screen clutter-free while preserving every mode) */}
-      {!realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && showModesDrawer && (
+      {!shadowRunnerActive && !realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && showModesDrawer && (
         <ModesDrawer
           language={save.language}
           endlessBestScore={save.endlessBestScore ?? 0}
+          shadowRunnerBestScore={save.shadowRunner?.bestScore ?? 0}
+          onOpenShadowRunner={handleOpenShadowRunner}
           onEnterOpenWorld={() => {
             setShowModesDrawer(false);
             handleEnterOpenWorld();
@@ -2570,6 +2788,8 @@ export default function App() {
           worldName={currentWorld.name}
           runSnapshot={runSnapshot}
           language={save.language}
+          reducedEffects={Boolean(save.reducedEffects)}
+          particleDensity={save.particleDensity ?? 'high'}
           onResume={() => {
             blurActiveButton();
             setPhase('playing');
@@ -2588,10 +2808,21 @@ export default function App() {
           language={save.language}
           save={save}
           isOnline={isOnline}
+          hubStatus={deriveOnlineHubStatus({
+            auth: authSession,
+            browserOnline: isOnline,
+            firestoreHealth: firestoreHealth.health,
+            relayHealth,
+            wsConnected: wsStatus === 'connected',
+          })}
           wsStatus={wsStatus}
           onlineCount={onlineCount}
           account={account}
-          firebaseEmail={firebaseEmail}
+          firebaseUser={isPlayerAuthenticated(authSession) ? authSession.user : null}
+          firestoreHealth={firestoreHealth.health}
+          firestoreError={firestoreHealth.error}
+          relayHealth={relayHealth}
+          relayError={relayError}
           room={multiplayerRoom}
           chatMessages={chatMessages}
           incomingInvites={incomingInvites}
@@ -2602,6 +2833,7 @@ export default function App() {
           cloudSyncMessage={cloudSyncMessage}
           roomError={roomError}
           onClearRoomError={() => setRoomError(null)}
+          onRetryOnlineConnection={handleRetryOnlineConnection}
           onSignInGoogle={handleSignInGoogle}
           onSignOut={handleSignOut}
           onUpdateUsername={handleUpdateUsername}
@@ -2903,9 +3135,9 @@ export default function App() {
         onDismissUpdated={swUpdate.dismissUpdatedNotice}
       />
 
-      {/* Graceful Mobile Landscape Orientation Guidance (dismissible on unsupported browsers) */}
+      {/* Graceful Mobile Landscape Orientation Guidance (suppressed during portrait-first Shadow Run 3D) */}
       <RotateDeviceOverlay
-        visible={landscape.shouldShowRotatePrompt}
+        visible={!shadowRunnerActive && landscape.shouldShowRotatePrompt}
         language={save.language}
         canAttemptLock={landscape.canAttemptLock}
         lockStatus={landscape.lockStatus}

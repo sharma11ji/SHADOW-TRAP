@@ -2,10 +2,12 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -18,7 +20,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { AuthenticatedPlayer } from './authSession';
+import type { AuthenticatedPlayer, ServiceHealth } from './authSession';
 
 export enum OperationType {
   CREATE = 'create',
@@ -134,42 +136,97 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-let connectionTested = false;
+export interface FirestoreHealthSnapshot {
+  health: ServiceHealth;
+  error: string | null;
+}
+
+let firestoreHealth: FirestoreHealthSnapshot = { health: 'idle', error: null };
+const firestoreHealthListeners = new Set<(snap: FirestoreHealthSnapshot) => void>();
 let connectionTestPromise: Promise<boolean> | null = null;
 
-export async function testFirestoreConnection(): Promise<boolean> {
-  if (connectionTested) return true;
+function emitFirestoreHealth(next: FirestoreHealthSnapshot): void {
+  firestoreHealth = next;
+  for (const fn of firestoreHealthListeners) {
+    fn(next);
+  }
+}
+
+export function getFirestoreHealth(): FirestoreHealthSnapshot {
+  return firestoreHealth;
+}
+
+export function subscribeFirestoreHealth(
+  cb: (snap: FirestoreHealthSnapshot) => void,
+): () => void {
+  firestoreHealthListeners.add(cb);
+  cb(firestoreHealth);
+  return () => {
+    firestoreHealthListeners.delete(cb);
+  };
+}
+
+export function markFirestoreOffline(): void {
+  emitFirestoreHealth({
+    health: 'offline',
+    error: 'Device is offline. Cloud Save will resume when reconnected.',
+  });
+}
+
+export async function testFirestoreConnection(force = false): Promise<boolean> {
+  if (!force && firestoreHealth.health === 'connected') return true;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    markFirestoreOffline();
     return false;
   }
-  if (connectionTestPromise) return connectionTestPromise;
+  if (connectionTestPromise && !force) return connectionTestPromise;
 
-  connectionTestPromise = (async () => {
+  emitFirestoreHealth({ health: 'checking', error: null });
+
+  const runPromise = (async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await getDocFromServer(doc(db, 'test', 'connection'));
-        connectionTested = true;
+        emitFirestoreHealth({ health: 'connected', error: null });
         return true;
       } catch (error) {
         if (isFirestoreOfflineError(error)) {
           if (attempt === 0) {
-            await new Promise((resolve) => setTimeout(resolve, 1500));
+            await new Promise((resolve) => setTimeout(resolve, 1200));
             continue;
           }
+          emitFirestoreHealth({
+            health: 'offline',
+            error: 'Could not reach Cloud Firestore. Check your internet connection and retry.',
+          });
           console.error('Please check your Firebase configuration (Firestore client is offline).');
           return false;
         }
-        // Any server response (e.g. NOT_FOUND / permission-denied) proves backend is reachable
-        connectionTested = true;
-        return true;
+        const code =
+          error && typeof error === 'object' && 'code' in error
+            ? String((error as { code?: unknown }).code)
+            : '';
+        // NOT_FOUND or permission-denied still proves the Firestore server responded
+        if (code === 'not-found' || code === 'permission-denied') {
+          emitFirestoreHealth({ health: 'connected', error: null });
+          return true;
+        }
+        emitFirestoreHealth({
+          health: 'error',
+          error: error instanceof Error ? error.message : 'Unable to reach Cloud Firestore.',
+        });
+        return false;
       }
     }
     return false;
   })().finally(() => {
-    connectionTestPromise = null;
+    if (connectionTestPromise === runPromise) {
+      connectionTestPromise = null;
+    }
   });
 
-  return connectionTestPromise;
+  connectionTestPromise = runPromise;
+  return runPromise;
 }
 
 // Run startup connection check once in browser environments
@@ -177,10 +234,60 @@ if (typeof window !== 'undefined') {
   void testFirestoreConnection();
 }
 
-export async function signInWithGoogleAccount(): Promise<User> {
+function isTopLevelWindow(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
+let redirectChecked = false;
+
+/**
+ * Resolves a pending Google redirect sign-in on top-level browsers (e.g., Android Chrome
+ * or GitHub Pages after returning from Google OAuth). Returns null when no redirect occurred.
+ */
+export async function resolveGoogleRedirectSignIn(): Promise<User | null> {
+  if (redirectChecked || typeof window === 'undefined') return null;
+  redirectChecked = true;
+  try {
+    await persistenceReadyPromise;
+    const result = await getRedirectResult(auth);
+    return result?.user ?? null;
+  } catch (err) {
+    // Re-throw so App can surface an understandable message instead of failing silently
+    throw err;
+  }
+}
+
+/**
+ * Signs in with Google via popup (primary, iframe-safe).
+ * Automatically falls back to redirect sign-in on standalone/top-level browsers
+ * (such as Android Chrome on GitHub Pages) when popups are blocked or unsupported.
+ * Returns null if a full-page redirect has been initiated.
+ */
+export async function signInWithGoogleAccount(): Promise<User | null> {
   await persistenceReadyPromise;
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    const shouldRedirect =
+      isTopLevelWindow() &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment');
+    if (shouldRedirect) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function signOutFirebaseAccount(): Promise<void> {

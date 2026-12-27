@@ -1,3 +1,4 @@
+import { computeJumpPitchMultiplier } from './audio';
 import { PHYSICS } from './constants';
 import {
   OPEN_WORLD_NPCS,
@@ -1290,12 +1291,18 @@ export function stepOpenWorldSimulation(
       p.onGround = false;
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
-      state.events.push({ type: 'jump' });
+      state.events.push({
+        type: 'jump',
+        pitch: computeJumpPitchMultiplier(Math.abs(p.vx), PHYSICS.runSpeed, p.comboCount),
+      });
     } else if (p.airJumpsLeft > 0) {
       p.vy = jumpVelocity * 0.92;
       p.airJumpsLeft -= 1;
       p.jumpBufferTimer = 0;
-      state.events.push({ type: 'double_jump' });
+      state.events.push({
+        type: 'double_jump',
+        pitch: computeJumpPitchMultiplier(Math.abs(p.vx), PHYSICS.runSpeed, p.comboCount),
+      });
     }
   }
 

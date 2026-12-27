@@ -43,6 +43,58 @@ export function computeShadowProximityAudio(
   return { inRange: true, intensity, intervalSec };
 }
 
+export const DEFAULT_JUMP_SPEED_REF = 300;
+export const JUMP_PITCH_MIN = 0.92;
+export const JUMP_PITCH_MAX = 1.35;
+export const COIN_PITCH_MIN = 1.0;
+export const COIN_PITCH_MAX = 1.65;
+
+function clampFinite(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Pure helper computing dynamic pitch multiplier for jump SFX based on player speed
+ * (and a subtle lift from active combo count), clamped to a musical range.
+ */
+export function computeJumpPitchMultiplier(
+  speedPxPerSec: number,
+  maxRefSpeed = DEFAULT_JUMP_SPEED_REF,
+  comboCount = 0,
+): number {
+  const safeSpeed = Number.isFinite(speedPxPerSec) ? Math.max(0, Math.abs(speedPxPerSec)) : 0;
+  const refSpeed = Number.isFinite(maxRefSpeed) && maxRefSpeed > 0 ? maxRefSpeed : DEFAULT_JUMP_SPEED_REF;
+  const speedNorm = Math.min(1.5, safeSpeed / refSpeed);
+  const baseSpeedLift = Math.min(1, speedNorm) * 0.24;
+  const burstSpeedLift = Math.max(0, speedNorm - 1) * 0.16;
+  const safeCombo = Number.isFinite(comboCount) && comboCount > 0 ? Math.floor(comboCount) : 0;
+  const comboLift = Math.min(0.09, safeCombo * 0.015);
+  const raw = 0.94 + baseSpeedLift + burstSpeedLift + comboLift;
+  return Math.round(clampFinite(raw, JUMP_PITCH_MIN, JUMP_PITCH_MAX, 1) * 1000) / 1000;
+}
+
+/**
+ * Pure helper computing dynamic pitch multiplier for coin collection SFX based on active
+ * combo multiplier, rapid ember collection chain intensity, and a subtle speed lift.
+ */
+export function computeCoinPitchMultiplier(
+  comboCount: number,
+  emberChainIntensity = 1,
+  speedPxPerSec = 0,
+  maxRefSpeed = DEFAULT_JUMP_SPEED_REF,
+): number {
+  const safeChain = Number.isFinite(emberChainIntensity) ? Math.max(1, emberChainIntensity) : 1;
+  const chainLift = Math.min(0.45, safeChain - 1);
+  const safeCombo = Number.isFinite(comboCount) && comboCount > 0 ? Math.floor(comboCount) : 0;
+  const comboLift = Math.min(0.35, safeCombo * 0.05);
+  const safeSpeed = Number.isFinite(speedPxPerSec) ? Math.max(0, Math.abs(speedPxPerSec)) : 0;
+  const refSpeed = Number.isFinite(maxRefSpeed) && maxRefSpeed > 0 ? maxRefSpeed : DEFAULT_JUMP_SPEED_REF;
+  const speedLift = Math.min(0.08, (safeSpeed / refSpeed) * 0.06);
+  const raw = 1 + chainLift + comboLift + speedLift;
+  return Math.round(clampFinite(raw, COIN_PITCH_MIN, COIN_PITCH_MAX, 1) * 1000) / 1000;
+}
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private soundEnabled = true;
@@ -482,17 +534,23 @@ export class SoundEngine {
     for (const ev of events) {
       const jitter = 0.94 + Math.random() * 0.12;
       switch (ev.type) {
-        case 'jump':
-          this.playTone(230 * jitter, 460 * jitter, 0.12, 'triangle', 0.11);
+        case 'jump': {
+          const pitch = clampFinite(ev.pitch, JUMP_PITCH_MIN, JUMP_PITCH_MAX, 1);
+          this.playTone(230 * pitch * jitter, 460 * pitch * jitter, 0.12, 'triangle', 0.11);
           break;
-        case 'double_jump':
-          this.playTone(340 * jitter, 720 * jitter, 0.13, 'triangle', 0.12);
-          this.playTone(540 * jitter, 880 * jitter, 0.09, 'sine', 0.07, 0.03);
+        }
+        case 'double_jump': {
+          const pitch = clampFinite(ev.pitch, JUMP_PITCH_MIN, JUMP_PITCH_MAX, 1);
+          this.playTone(340 * pitch * jitter, 720 * pitch * jitter, 0.13, 'triangle', 0.12);
+          this.playTone(540 * pitch * jitter, 880 * pitch * jitter, 0.09, 'sine', 0.07, 0.03);
           break;
-        case 'wall_jump':
-          this.playTone(280 * jitter, 580 * jitter, 0.13, 'triangle', 0.12);
-          this.playTone(160 * jitter, 90, 0.06, 'square', 0.04);
+        }
+        case 'wall_jump': {
+          const pitch = clampFinite(ev.pitch, JUMP_PITCH_MIN, JUMP_PITCH_MAX, 1);
+          this.playTone(280 * pitch * jitter, 580 * pitch * jitter, 0.13, 'triangle', 0.12);
+          this.playTone(160 * pitch * jitter, 90 * pitch, 0.06, 'square', 0.04);
           break;
+        }
         case 'dash':
           this.playTone(620 * jitter, 180, 0.14, 'sawtooth', 0.09);
           this.playTone(920 * jitter, 320, 0.1, 'triangle', 0.07, 0.02);
@@ -591,7 +649,12 @@ export class SoundEngine {
           this.playTone(150 * jitter, 95, 0.04, 'triangle', 0.035);
           break;
         case 'coin': {
-          const pitch = Math.max(1, Math.min(1.45, ev.intensity ?? 1));
+          const pitch = clampFinite(
+            ev.pitch ?? ev.intensity,
+            COIN_PITCH_MIN,
+            COIN_PITCH_MAX,
+            1,
+          );
           this.playTone(880 * pitch * jitter, 1174 * pitch * jitter, 0.085, 'sine', 0.11);
           this.playTone(1318 * pitch * jitter, 1568 * pitch * jitter, 0.12, 'triangle', 0.09, 0.045);
           if (pitch >= 1.18) {

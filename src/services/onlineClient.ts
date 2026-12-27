@@ -24,8 +24,18 @@ import type {
 } from '../game/onlineTypes';
 import type { AttackKind, SkinId, WeaponId } from '../game/types';
 import { getApiBase, getWsUrl } from './apiConfig';
+import { isStaticHostWithoutBackend } from './authSession';
 
-export type WsConnectionStatus = 'offline' | 'connecting' | 'connected' | 'reconnecting';
+export type WsConnectionStatus =
+  | 'offline'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'not_configured'
+  | 'error';
+
+export const MAX_WS_RECONNECT_ATTEMPTS = 3;
+export const API_FETCH_TIMEOUT_MS = 10000;
 
 export interface CombatHitEvent {
   attackerUid?: string;
@@ -73,6 +83,8 @@ class OnlineClient {
   private ws: WebSocket | null = null;
   private status: WsConnectionStatus = 'offline';
   private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
+  private lastError: string | null = null;
   private pingTimer: number | null = null;
   private lastPingSentAt = 0;
   private currentRtt = 0;
@@ -111,6 +123,15 @@ class OnlineClient {
     return this.status;
   }
 
+  getLastError(): string | null {
+    return this.lastError;
+  }
+
+  isBackendConfigured(): boolean {
+    if (typeof window === 'undefined') return true;
+    return !isStaticHostWithoutBackend(window.location.hostname, getApiBase());
+  }
+
   getProfile(): PlayerAccountProfile | null {
     return this.profile;
   }
@@ -126,6 +147,13 @@ class OnlineClient {
   }
 
   private async apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+    if (!this.isBackendConfigured()) {
+      const msg =
+        'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.';
+      this.lastError = msg;
+      this.setStatus('not_configured');
+      throw new Error(msg);
+    }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...(options.headers as Record<string, string> | undefined),
@@ -134,35 +162,83 @@ class OnlineClient {
       headers.Authorization = `Bearer ${this.sessionToken}`;
     }
     const targetUrl = /^https?:\/\//i.test(url) ? url : `${getApiBase()}${url}`;
-    const resp = await fetch(targetUrl, { ...options, headers });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error((data as { error?: string }).error || `Request failed (${resp.status})`);
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller
+      ? window.setTimeout(() => controller.abort(), API_FETCH_TIMEOUT_MS)
+      : null;
+
+    try {
+      const resp = await fetch(targetUrl, {
+        ...options,
+        headers,
+        signal: controller?.signal,
+      });
+      const contentType = resp.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = isJson ? await resp.json().catch(() => ({})) : {};
+      if (!resp.ok) {
+        const msg =
+          (data as { error?: string }).error ||
+          (!isJson && resp.status === 404
+            ? 'Multiplayer API endpoint not found on this host.'
+            : `Server request failed (${resp.status})`);
+        throw new Error(msg);
+      }
+      if (!isJson) {
+        throw new Error('Unexpected response from multiplayer server (expected JSON).');
+      }
+      this.lastError = null;
+      return data as T;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Connection to multiplayer server timed out. Please retry.');
+      }
+      throw err;
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
-    return data as T;
   }
 
   async authenticateWithFirebase(
     firebaseIdToken: string,
     opts?: { username?: string; skinId?: SkinId; weaponId?: WeaponId },
   ): Promise<PlayerAccountProfile> {
-    const data = await this.apiFetch<{ token: string; profile: PlayerAccountProfile }>(
-      '/api/auth/session',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          firebaseIdToken,
-          username: opts?.username,
-          skinId: opts?.skinId,
-          weaponId: opts?.weaponId,
-        }),
-      },
-    );
-    this.sessionToken = data.token;
-    this.profile = data.profile;
-    this.emit('profile', this.profile);
-    this.connectWebSocket();
-    return data.profile;
+    if (!this.isBackendConfigured()) {
+      const msg =
+        'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.';
+      this.lastError = msg;
+      this.setStatus('not_configured');
+      throw new Error(msg);
+    }
+    this.lastError = null;
+    this.reconnectAttempts = 0;
+    this.setStatus('connecting');
+    try {
+      const data = await this.apiFetch<{ token: string; profile: PlayerAccountProfile }>(
+        '/api/auth/session',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            firebaseIdToken,
+            username: opts?.username,
+            skinId: opts?.skinId,
+            weaponId: opts?.weaponId,
+          }),
+        },
+      );
+      this.sessionToken = data.token;
+      this.profile = data.profile;
+      this.emit('profile', this.profile);
+      this.connectWebSocket();
+      return data.profile;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach multiplayer server.';
+      this.lastError = msg;
+      if (this.status !== 'not_configured') {
+        this.setStatus('error');
+      }
+      throw err;
+    }
   }
 
   getGuestToken(): string | null {
@@ -202,6 +278,8 @@ class OnlineClient {
 
   disconnect(): void {
     this.shouldStayConnected = false;
+    this.reconnectAttempts = 0;
+    this.lastError = null;
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -225,15 +303,65 @@ class OnlineClient {
     this.setStatus('offline');
   }
 
+  pauseSocket(): void {
+    this.shouldStayConnected = false;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.pingTimer !== null) {
+      window.clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+    this.setStatus('offline');
+  }
+
+  retryWebSocket(): void {
+    if (!this.isBackendConfigured()) {
+      this.setStatus('not_configured');
+      return;
+    }
+    this.reconnectAttempts = 0;
+    this.lastError = null;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.connectWebSocket();
+  }
+
   connectWebSocket(): void {
     if (typeof window === 'undefined' || !this.sessionToken) return;
+    if (!this.isBackendConfigured()) {
+      this.setStatus('not_configured');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.setStatus('offline');
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
     this.shouldStayConnected = true;
-    this.setStatus(this.status === 'offline' ? 'connecting' : 'reconnecting');
+    this.setStatus(this.reconnectAttempts === 0 ? 'connecting' : 'reconnecting');
 
-    const ws = new WebSocket(getWsUrl());
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(getWsUrl());
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : 'Unable to open WebSocket connection.';
+      this.setStatus('error');
+      return;
+    }
     this.ws = ws;
 
     ws.onopen = () => {
@@ -257,6 +385,8 @@ class OnlineClient {
       const p = msg.payload as Record<string, unknown>;
       switch (msg.type) {
         case 'auth:ok': {
+          this.reconnectAttempts = 0;
+          this.lastError = null;
           this.setStatus('connected');
           if (p.profile) {
             this.profile = p.profile as PlayerAccountProfile;
@@ -276,8 +406,10 @@ class OnlineClient {
           break;
         }
         case 'auth:error':
-          this.setStatus('offline');
-          this.emit('roomError', String(p?.error || 'Session expired'));
+          this.shouldStayConnected = false;
+          this.lastError = String(p?.error || 'Session expired. Retry to reconnect.');
+          this.setStatus('error');
+          this.emit('roomError', this.lastError);
           break;
         case 'pong':
           if (this.lastPingSentAt > 0) {
@@ -336,20 +468,34 @@ class OnlineClient {
         this.pingTimer = null;
       }
       this.ws = null;
-      if (this.shouldStayConnected && this.sessionToken) {
-        this.setStatus('reconnecting');
-        if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = window.setTimeout(() => {
-          this.reconnectTimer = null;
-          this.connectWebSocket();
-        }, 2000);
+      if (
+        this.shouldStayConnected &&
+        this.sessionToken &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        if (this.reconnectAttempts < MAX_WS_RECONNECT_ATTEMPTS) {
+          this.reconnectAttempts += 1;
+          const delayMs = 2000 * Math.pow(2, this.reconnectAttempts - 1);
+          this.setStatus('reconnecting');
+          if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = window.setTimeout(() => {
+            this.reconnectTimer = null;
+            this.connectWebSocket();
+          }, delayMs);
+        } else {
+          this.shouldStayConnected = false;
+          this.lastError = 'Could not establish a real-time multiplayer connection.';
+          this.setStatus('error');
+        }
       } else {
-        this.setStatus('offline');
+        this.setStatus(
+          typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+        );
       }
     };
 
     ws.onerror = () => {
-      // handled cleanly by onclose auto-reconnect
+      // Handled cleanly with bounded backoff inside onclose
     };
   }
 

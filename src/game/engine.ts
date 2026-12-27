@@ -1,4 +1,8 @@
-import { computeShadowProximityAudio } from './audio';
+import {
+  computeCoinPitchMultiplier,
+  computeJumpPitchMultiplier,
+  computeShadowProximityAudio,
+} from './audio';
 import {
   ABILITY_BY_ID,
   PHYSICS,
@@ -381,8 +385,12 @@ export function spawnFloatingText(
   slot.color = color;
 }
 
-function pushEvent(sim: SimulationState, type: GameEventType, intensity = 1): void {
-  sim.events.push({ type, intensity });
+function pushEvent(sim: SimulationState, type: GameEventType, intensity = 1, pitch?: number): void {
+  if (typeof pitch === 'number' && Number.isFinite(pitch)) {
+    sim.events.push({ type, intensity, pitch });
+  } else {
+    sim.events.push({ type, intensity });
+  }
 }
 
 function addTrauma(sim: SimulationState, amount: number): void {
@@ -1836,7 +1844,13 @@ function damageBreakable(sim: SimulationState, br: RuntimeBreakable, damage: num
         sim.coinsCollected.add(`br_coin_${br.id}_${i}`);
       }
       spawnFloatingText(sim, cx, cy - 16, `+${bonusCount} COINS`, '#FDE047');
-      pushEvent(sim, 'coin', 1);
+      const coinPitch = computeCoinPitchMultiplier(
+        sim.player.comboCount,
+        1,
+        Math.abs(sim.player.vx),
+        PHYSICS.runSpeed,
+      );
+      pushEvent(sim, 'coin', 1, coinPitch);
     }
   }
 }
@@ -2349,7 +2363,7 @@ function updatePlayer(sim: SimulationState, input: InputState, dt: number): void
       p.scaleX = 0.8;
       p.scaleY = 1.22;
       spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h, 6, '#CBD5E1', 35, 115, 120, 2, 4);
-      pushEvent(sim, 'jump', 1);
+      pushEvent(sim, 'jump', 1, computeJumpPitchMultiplier(Math.abs(p.vx), PHYSICS.runSpeed, p.comboCount));
     } else if (effectiveWallDir !== 0) {
       exitSlide(sim);
       p.dashTimer = 0;
@@ -2364,7 +2378,7 @@ function updatePlayer(sim: SimulationState, input: InputState, dt: number): void
       p.scaleY = 1.2;
       const wallX = effectiveWallDir > 0 ? p.x + p.w : p.x;
       spawnParticles(sim, wallX, p.y + p.h * 0.5, 7, '#E2E8F0', 50, 145, 180, 2, 4.5);
-      pushEvent(sim, 'wall_jump', 1);
+      pushEvent(sim, 'wall_jump', 1, computeJumpPitchMultiplier(Math.abs(p.vx), PHYSICS.runSpeed, p.comboCount));
       p.onWallDir = 0;
       p.wallCoyoteTimer = 0;
       p.wallCoyoteDir = 0;
@@ -2379,7 +2393,7 @@ function updatePlayer(sim: SimulationState, input: InputState, dt: number): void
       p.scaleY = 1.24;
       spawnShockwave(sim, p.x + p.w * 0.5, p.y + p.h, 46, '#6EE7B7', 0.28);
       spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h, 9, '#6EE7B7', 45, 140, 80, 2, 4.5);
-      pushEvent(sim, 'double_jump', 1);
+      pushEvent(sim, 'double_jump', 1, computeJumpPitchMultiplier(Math.abs(p.vx), PHYSICS.runSpeed, p.comboCount));
     }
   }
 
@@ -4501,7 +4515,13 @@ function updatePickupsAndGoal(sim: SimulationState): void {
         fb.sizeMax,
       );
       spawnFloatingText(sim, coin.x, coin.y - 12, fb.popupText, fb.popupColor);
-      pushEvent(sim, 'coin', fb.audioIntensity);
+      const coinPitch = computeCoinPitchMultiplier(
+        sim.player.comboCount,
+        fb.audioIntensity,
+        Math.abs(sim.player.vx),
+        PHYSICS.runSpeed,
+      );
+      pushEvent(sim, 'coin', fb.audioIntensity, coinPitch);
     }
   }
 

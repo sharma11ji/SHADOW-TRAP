@@ -13,6 +13,7 @@ import { createDefaultLoginStreakState, sanitizeLoginStreakState } from './login
 import { submitLocalLeaderboardEntry } from './leaderboard';
 import { sanitizeCustomTouchLayout } from '../services/touchLayout';
 import { createDefaultRealtySave, sanitizeRealtySave } from './realty/progression';
+import { createDefaultShadowRunnerSave, sanitizeShadowRunnerSave } from './runner/progression';
 import { createDefaultTrollSave, sanitizeTrollSave } from './troll/progression';
 import {
   SECRET_BOSS_LEVEL,
@@ -136,6 +137,7 @@ export function createDefaultSave(): SaveData {
     completedDailyDates: [],
     dailyStreak: 0,
     loginStreak: createDefaultLoginStreakState(),
+    shadowRunner: createDefaultShadowRunnerSave(),
     unlockedAchievements: [],
     claimedAchievements: [],
     totalAbilitiesUsed: 0,
@@ -868,6 +870,7 @@ export function sanitizeSaveData(parsed: Partial<SaveData>): SaveData {
     openWorld: sanitizeOpenWorldSave(parsed.openWorld),
     trollMode: sanitizeTrollSave(parsed.trollMode),
     realtyRush: sanitizeRealtySave(parsed.realtyRush),
+    shadowRunner: sanitizeShadowRunnerSave(parsed.shadowRunner),
     lastSelectedHomeGame: parsed.lastSelectedHomeGame === 'troll' ? 'troll' : 'shadow',
     ngPlusUnlocked: Boolean(
       parsed.ngPlusUnlocked ||

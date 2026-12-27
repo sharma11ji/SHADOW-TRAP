@@ -44,6 +44,12 @@ import {
 } from '../game/onlineTypes';
 import type { Language, SaveData, SkinId, WeaponId } from '../game/types';
 import { WEAPONS } from '../game/v3data';
+import {
+  getOnlineHubStatusLabel,
+  type AuthenticatedPlayer,
+  type OnlineHubStatus,
+  type ServiceHealth,
+} from '../services/authSession';
 import { onlineClient, type WsConnectionStatus } from '../services/onlineClient';
 import { GoogleIcon, ModalShell, type ModalTabItem } from './ModalShell';
 import { UI } from './uiTokens';
@@ -61,10 +67,15 @@ interface OnlineHubModalProps {
   language: Language;
   save: SaveData;
   isOnline: boolean;
+  hubStatus: OnlineHubStatus;
   wsStatus: WsConnectionStatus;
   onlineCount: number;
   account: PlayerAccountProfile | null;
-  firebaseEmail: string | null;
+  firebaseUser: AuthenticatedPlayer | null;
+  firestoreHealth: ServiceHealth;
+  firestoreError: string | null;
+  relayHealth: ServiceHealth;
+  relayError: string | null;
   room: MultiplayerRoomState | null;
   chatMessages: ChatMessage[];
   incomingInvites: RoomInviteRecord[];
@@ -75,6 +86,7 @@ interface OnlineHubModalProps {
   cloudSyncMessage: string | null;
   roomError: string | null;
   onClearRoomError: () => void;
+  onRetryOnlineConnection: () => Promise<void>;
   onSignInGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onUpdateUsername: (username: string) => Promise<void>;
@@ -122,15 +134,37 @@ function modeLabel(mode: MultiplayerMode, hi: boolean): string {
 const inputCls =
   'h-8 px-2.5 rounded-[8px] bg-[#0D0E18] border border-white/[0.1] text-[12px] text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#7C3AED]';
 
+function serviceHealthLabel(health: ServiceHealth, hi: boolean): string {
+  switch (health) {
+    case 'connected':
+      return hi ? 'कनेक्टेड' : 'Connected';
+    case 'checking':
+      return hi ? 'कनेक्टिंग...' : 'Connecting';
+    case 'not_configured':
+      return hi ? 'कॉन्फ़िगर नहीं' : 'Not Configured';
+    case 'offline':
+      return hi ? 'ऑफ़लाइन' : 'Offline';
+    case 'error':
+      return hi ? 'त्रुटि' : 'Error';
+    default:
+      return hi ? 'निष्क्रिय' : 'Standby';
+  }
+}
+
 export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   initialTab = 'rooms',
   language,
   save,
   isOnline,
+  hubStatus,
   wsStatus,
   onlineCount,
   account,
-  firebaseEmail,
+  firebaseUser,
+  firestoreHealth,
+  firestoreError,
+  relayHealth,
+  relayError,
   room,
   chatMessages,
   incomingInvites,
@@ -141,6 +175,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   cloudSyncMessage,
   roomError,
   onClearRoomError,
+  onRetryOnlineConnection,
   onSignInGoogle,
   onSignOut,
   onUpdateUsername,
@@ -157,6 +192,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
 }) => {
   const hi = language === 'hi';
   const [tab, setTab] = useState<OnlineHubTab>(initialTab);
+  const [retrying, setRetrying] = useState(false);
 
   // Room creation / joining state
   const [roomMode, setRoomMode] = useState<MultiplayerMode>('pvp_1v1');
@@ -169,6 +205,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   const [joinCode, setJoinCode] = useState('');
   const [publicRooms, setPublicRooms] = useState<MultiplayerRoomSummary[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Room chat state
@@ -184,6 +221,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   const [searchResults, setSearchResults] = useState<FriendRecord[]>([]);
   const [directFriendCode, setDirectFriendCode] = useState('');
   const [friendNotice, setFriendNotice] = useState<string | null>(null);
+  const [friendsError, setFriendsError] = useState<string | null>(null);
 
   // Leaderboards state
   const [lbCategory, setLbCategory] = useState<LeaderboardCategory>('top_players');
@@ -193,16 +231,27 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   const [lbMyRank, setLbMyRank] = useState<{ rank: number; entry: LeaderboardEntry } | null>(null);
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
   const [lbLoading, setLbLoading] = useState(false);
+  const [lbError, setLbError] = useState<string | null>(null);
 
   // Global Events state
   const [events, setEvents] = useState<GlobalEventDef[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventNotice, setEventNotice] = useState<string | null>(null);
 
   // Account & Auth state
   const [renameInput, setRenameInput] = useState(account?.username || '');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const relayUnavailable =
+    !isOnline ||
+    relayHealth === 'not_configured' ||
+    relayHealth === 'offline' ||
+    relayHealth === 'error';
+  const canCallRelayRest =
+    isOnline && relayHealth !== 'not_configured' && relayHealth !== 'offline';
+  const canUseRealtimeWs = isOnline && wsStatus === 'connected' && Boolean(account);
 
   useEffect(() => {
     if (account?.username) setRenameInput(account.username);
@@ -214,62 +263,107 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     else if (maxPlayers < 2) setMaxPlayers(4);
   }, [roomMode, maxPlayers]);
 
+  const handleRetryConnection = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await onRetryOnlineConnection();
+    } finally {
+      setRetrying(false);
+    }
+  }, [onRetryOnlineConnection]);
+
   const loadPublicRooms = useCallback(async () => {
-    if (!isOnline) return;
+    if (!canCallRelayRest) {
+      setPublicRooms([]);
+      setRoomsError(relayError);
+      return;
+    }
     setRoomsLoading(true);
+    setRoomsError(null);
     try {
       const list = await onlineClient.fetchPublicRooms();
       setPublicRooms(list);
-    } catch {
-      // ignore transient error
+    } catch (err) {
+      setPublicRooms([]);
+      setRoomsError(
+        err instanceof Error ? err.message : 'Unable to load public rooms from server.',
+      );
     } finally {
       setRoomsLoading(false);
     }
-  }, [isOnline]);
+  }, [canCallRelayRest, relayError]);
 
   const loadFriends = useCallback(async () => {
-    if (!isOnline || !account) return;
+    if (!canCallRelayRest || !account) {
+      setFriends([]);
+      setIncomingRequests([]);
+      setOutgoingRequests([]);
+      setServerInvites([]);
+      setFriendsError(canCallRelayRest ? null : relayError);
+      return;
+    }
+    setFriendsError(null);
     try {
       const res = await onlineClient.fetchFriends();
       setFriends(res.friends);
       setIncomingRequests(res.incomingRequests);
       setOutgoingRequests(res.outgoingRequests);
       setServerInvites(res.invites);
-    } catch {
-      // ignore
+    } catch (err) {
+      setFriendsError(
+        err instanceof Error ? err.message : 'Unable to load friends list from server.',
+      );
     }
-  }, [isOnline, account]);
+  }, [canCallRelayRest, account, relayError]);
 
   const loadLeaderboard = useCallback(async () => {
-    if (!isOnline) return;
+    if (!canCallRelayRest) {
+      setLbEntries([]);
+      setLbTotalCount(0);
+      setLbMyRank(null);
+      setLbError(relayError);
+      return;
+    }
     setLbLoading(true);
+    setLbError(null);
     try {
       const res = await onlineClient.fetchLeaderboard(lbCategory, { scope: lbScope });
       setLbPeriod(res.periodKey);
       setLbEntries(res.entries);
       setLbTotalCount(res.totalCount);
       setLbMyRank(res.myRank);
-    } catch {
+    } catch (err) {
       setLbEntries([]);
       setLbTotalCount(0);
       setLbMyRank(null);
+      setLbError(
+        err instanceof Error ? err.message : 'Unable to load rankings from server.',
+      );
     } finally {
       setLbLoading(false);
     }
-  }, [isOnline, lbCategory, lbScope]);
+  }, [canCallRelayRest, lbCategory, lbScope, relayError]);
 
   const loadEvents = useCallback(async () => {
-    if (!isOnline) return;
+    if (!canCallRelayRest) {
+      setEvents([]);
+      setEventsError(relayError);
+      return;
+    }
     setEventsLoading(true);
+    setEventsError(null);
     try {
       const res = await onlineClient.fetchGlobalEvents();
       setEvents(res.events);
-    } catch {
+    } catch (err) {
       setEvents([]);
+      setEventsError(
+        err instanceof Error ? err.message : 'Unable to load global events from server.',
+      );
     } finally {
       setEventsLoading(false);
     }
-  }, [isOnline]);
+  }, [canCallRelayRest, relayError]);
 
   useEffect(() => {
     if (tab === 'rooms') {
@@ -282,7 +376,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     } else if (tab === 'events') {
       void loadEvents();
     }
-  }, [tab, account, loadPublicRooms, loadFriends, loadLeaderboard, loadEvents]);
+  }, [tab, account, relayHealth, loadPublicRooms, loadFriends, loadLeaderboard, loadEvents]);
 
   useEffect(() => {
     if (tab !== 'events' || events.length === 0) return;
@@ -479,31 +573,58 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
             </span>
           )}
           <span
+            data-testid="online-hub-status-badge"
             className={`${UI.chip} ${
-              wsStatus === 'connected'
+              hubStatus === 'online'
                 ? 'text-[#38BDF8]'
-                : wsStatus === 'connecting' || wsStatus === 'reconnecting'
-                  ? 'text-[#A78BFA]'
-                  : 'text-[#FDA4AF]'
+                : hubStatus === 'authenticated'
+                  ? 'text-[#4ADE80]'
+                  : hubStatus === 'connecting' || hubStatus === 'signing_in'
+                    ? 'text-[#A78BFA]'
+                    : hubStatus === 'connection_error'
+                      ? 'text-[#FDA4AF]'
+                      : 'text-[#CBD5E1]'
             }`}
           >
-            {wsStatus === 'connected' ? (
+            {hubStatus === 'online' ? (
               <>
                 <Wifi className="w-3.5 h-3.5" />
-                <span>{onlineCount > 0 ? onlineCount : hi ? 'लाइव' : 'Live'}</span>
+                <span>
+                  {onlineCount > 0
+                    ? `${getOnlineHubStatusLabel(hubStatus, language)} · ${onlineCount}`
+                    : getOnlineHubStatusLabel(hubStatus, language)}
+                </span>
               </>
-            ) : wsStatus === 'connecting' || wsStatus === 'reconnecting' ? (
+            ) : hubStatus === 'connecting' || hubStatus === 'signing_in' ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>{hi ? 'कनेक्ट' : 'Sync'}</span>
+                <span>{getOnlineHubStatusLabel(hubStatus, language)}</span>
+              </>
+            ) : hubStatus === 'authenticated' ? (
+              <>
+                <Cloud className="w-3.5 h-3.5" />
+                <span>{getOnlineHubStatusLabel(hubStatus, language)}</span>
               </>
             ) : (
               <>
                 <WifiOff className="w-3.5 h-3.5" />
-                <span>{isOnline ? (hi ? 'अतिथि' : 'Idle') : hi ? 'ऑफ़लाइन' : 'Offline'}</span>
+                <span>{getOnlineHubStatusLabel(hubStatus, language)}</span>
               </>
             )}
           </span>
+          {hubStatus === 'connection_error' && (
+            <button
+              type="button"
+              data-testid="hub-retry-btn"
+              disabled={retrying}
+              onClick={() => void handleRetryConnection()}
+              className="h-7 px-2 rounded-[6px] bg-[#1E1B2E] hover:bg-[#2A2640] border border-white/[0.12] text-[12px] text-[#E2E8F0] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              title="Retry connection"
+            >
+              <RefreshCw className={`w-3 h-3 ${retrying ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{hi ? 'पुनः प्रयास' : 'Retry'}</span>
+            </button>
+          )}
         </div>
       }
       tabs={railTabs}
@@ -513,21 +634,64 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     >
       <div className="flex flex-col gap-2">
         {!isOnline && (
-          <div className="px-2.5 py-1.5 rounded-[8px] bg-[#2D141C] border border-[#F43F5E]/35 text-[12px] text-[#FECDD3] flex items-center gap-1.5">
-            <WifiOff className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {hi ? 'ऑफ़लाइन मोड · ऑनलाइन सुविधाओं के लिए इंटरनेट आवश्यक है।' : 'Offline mode · Online features require internet.'}
+          <div className="px-2.5 py-1.5 rounded-[8px] bg-[#2D141C] border border-[#F43F5E]/35 text-[12px] text-[#FECDD3] flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {hi
+                  ? 'डिवाइस ऑफ़लाइन · कनेक्ट होते ही ऑनलाइन सेवाएँ पुनः शुरू होंगी।'
+                  : 'Device offline · Online services will reconnect automatically when back online.'}
+              </span>
             </span>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={() => void handleRetryConnection()}
+              className="text-[12px] font-semibold text-white underline shrink-0 cursor-pointer"
+            >
+              {hi ? 'पुनः प्रयास' : 'Retry'}
+            </button>
           </div>
         )}
 
-        {!account && (tab === 'rooms' || tab === 'friends') && isOnline && (
+        {isOnline && relayUnavailable && tab !== 'account' && (
+          <div className="px-2.5 py-2 rounded-[8px] bg-[#241724] border border-[#F43F5E]/35 text-[12px] text-[#FECDD3] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-semibold text-[#FDA4AF]">
+                {relayHealth === 'not_configured'
+                  ? hi
+                    ? 'मल्टीप्लेयर सर्वर इस होस्ट पर कॉन्फ़िगर नहीं है'
+                    : 'Multiplayer backend not configured on this host'
+                  : hi
+                    ? 'मल्टीप्लेयर सर्वर से कनेक्शन त्रुटि'
+                    : 'Multiplayer server unavailable'}
+              </div>
+              <div className="text-[#E2E8F0]/85 leading-snug">
+                {relayError ||
+                  (hi
+                    ? 'Rooms, Friends, Ranks और Events के लिए लाइव बैकएंड आवश्यक है।'
+                    : 'Rooms, Friends, Ranks, and Events require a running multiplayer backend.')}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={() => void handleRetryConnection()}
+              className={`${UI.btnSecondarySm} shrink-0`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+              <span>{hi ? 'पुनः प्रयास' : 'Retry'}</span>
+            </button>
+          </div>
+        )}
+
+        {!firebaseUser && (tab === 'rooms' || tab === 'friends') && isOnline && !relayUnavailable && (
           <div className={`${UI.card} px-2.5 py-2 flex items-center justify-between gap-2 border-[#7C3AED]/45`}>
             <span className="text-[12px] text-[#CBD5E1] truncate">
-              {hi ? 'मल्टीप्लेयर के लिए Google सत्र लिंक करें।' : 'Link your Google session for multiplayer & friends.'}
+              {hi ? 'मल्टीप्लेयर और क्लाउड सेव के लिए Google से साइन इन करें।' : 'Sign in with Google for multiplayer, friends & Cloud Save.'}
             </span>
             <button type="button" onClick={() => setTab('account')} className={UI.btnPrimaryXs}>
-              {hi ? 'जोड़ें' : 'Link'}
+              {hi ? 'खाता' : 'Account'}
             </button>
           </div>
         )}
@@ -891,7 +1055,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                   <button
                     type="button"
                     data-testid="create-room-btn"
-                    disabled={!isOnline}
+                    disabled={!canUseRealtimeWs}
                     onClick={handleCreateRoom}
                     className={`${UI.btnPrimarySm} w-full disabled:opacity-40`}
                   >
@@ -918,7 +1082,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                       <button
                         type="button"
                         data-testid="join-room-btn"
-                        disabled={!isOnline || joinCode.trim().length < 4}
+                        disabled={!canUseRealtimeWs || joinCode.trim().length < 4}
                         onClick={() => handleJoinRoom(joinCode)}
                         className={`${UI.btnAccentBlueXs} disabled:opacity-40`}
                       >
@@ -941,9 +1105,18 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                         <RefreshCw className={`w-3.5 h-3.5 ${roomsLoading ? 'animate-spin' : ''}`} />
                       </button>
                     </div>
-                    {publicRooms.length === 0 ? (
+                    {roomsError ? (
+                      <div className="text-[12px] text-[#FDA4AF] py-1.5 flex items-center justify-between gap-2">
+                        <span className="truncate">{roomsError}</span>
+                        <button type="button" onClick={() => void loadPublicRooms()} className="underline shrink-0 cursor-pointer">
+                          {hi ? 'पुनः' : 'Retry'}
+                        </button>
+                      </div>
+                    ) : publicRooms.length === 0 ? (
                       <div className="text-[12px] text-[#64748B] py-2">
-                        {hi ? 'कोई रूम खुला नहीं है।' : 'No public rooms open.'}
+                        {roomsLoading
+                          ? hi ? 'लोड हो रहा है…' : 'Loading rooms…'
+                          : hi ? 'कोई रूम खुला नहीं है।' : 'No public rooms open.'}
                       </div>
                     ) : (
                       <div className="flex flex-col gap-1 max-h-28 overflow-y-auto">
@@ -955,7 +1128,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                                 {modeLabel(r.mode, hi)} · {r.playerCount}/{r.maxPlayers}
                               </div>
                             </div>
-                            <button type="button" onClick={() => handleJoinRoom(r.code)} className={UI.btnPrimaryXs}>
+                            <button type="button" disabled={!canUseRealtimeWs} onClick={() => handleJoinRoom(r.code)} className={`${UI.btnPrimaryXs} disabled:opacity-40`}>
                               {hi ? 'जुड़ें' : 'Join'}
                             </button>
                           </div>
@@ -984,6 +1157,15 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                 <button type="button" onClick={() => handleCopyCode(account.playerCode)} className={UI.btnSecondarySm}>
                   <Copy className="w-3.5 h-3.5" />
                   <span>{copiedCode ? (hi ? 'कॉपी' : 'Copied') : hi ? 'कॉपी' : 'Copy'}</span>
+                </button>
+              </div>
+            )}
+
+            {friendsError && (
+              <div className="px-2.5 py-1.5 rounded-[8px] bg-[#2D141C] border border-[#F43F5E]/40 text-[12px] text-[#FECDD3] flex items-center justify-between gap-2">
+                <span className="truncate">{friendsError}</span>
+                <button type="button" onClick={() => void loadFriends()} className="underline shrink-0 cursor-pointer">
+                  {hi ? 'पुनः प्रयास' : 'Retry'}
                 </button>
               </div>
             )}
@@ -1227,6 +1409,17 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                 <div className="py-6 text-center text-[13px] text-[#94A3B8]">
                   {hi ? 'लोड हो रहा है…' : 'Loading rankings…'}
                 </div>
+              ) : lbError ? (
+                <div className="py-6 px-4 text-center flex flex-col items-center gap-2">
+                  <div className="text-[13px] font-semibold text-[#FDA4AF]">
+                    {hi ? 'रैंकिंग लोड नहीं हो सकी' : 'Rankings unavailable'}
+                  </div>
+                  <div className="text-[12px] text-[#94A3B8] max-w-md">{lbError}</div>
+                  <button type="button" onClick={() => void loadLeaderboard()} className={UI.btnSecondarySm}>
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{hi ? 'पुनः प्रयास' : 'Retry'}</span>
+                  </button>
+                </div>
               ) : lbEntries.length === 0 ? (
                 <div className="py-6 px-4 text-center">
                   <Trophy className="w-6 h-6 text-[#A78BFA]/70 mx-auto mb-1" />
@@ -1283,9 +1476,20 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
               <div className="py-6 text-center text-[13px] text-[#94A3B8]">
                 {hi ? 'इवेंट्स लोड हो रहे हैं…' : 'Syncing events…'}
               </div>
+            ) : eventsError ? (
+              <div className={`${UI.card} py-6 px-4 text-center flex flex-col items-center gap-2`}>
+                <div className="text-[13px] font-semibold text-[#FDA4AF]">
+                  {hi ? 'इवेंट्स लोड नहीं हो सके' : 'Global events unavailable'}
+                </div>
+                <div className="text-[12px] text-[#94A3B8] max-w-md">{eventsError}</div>
+                <button type="button" onClick={() => void loadEvents()} className={UI.btnSecondarySm}>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{hi ? 'पुनः प्रयास' : 'Retry'}</span>
+                </button>
+              </div>
             ) : events.length === 0 ? (
               <div className="py-6 text-center text-[13px] text-[#94A3B8]">
-                {hi ? 'इवेंट्स देखने के लिए ऑनलाइन जुड़ें।' : 'Connect online to view live events.'}
+                {hi ? 'अभी कोई सक्रिय इवेंट नहीं है।' : 'No active global events right now.'}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -1333,20 +1537,21 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
               </div>
             )}
 
-            {!account ? (
+            {!firebaseUser ? (
               <div className={`${UI.card} p-3 flex flex-col gap-2.5`}>
-                <div className="flex items-center gap-2 text-[14px] font-semibold text-[#F8FAFC]">
-                  <Cloud className="w-4 h-4 text-[#38BDF8]" />
-                  <span>{hi ? 'Google अकाउंट व क्लाउड सेव' : 'Google Account & Cloud Save'}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[14px] font-semibold text-[#F8FAFC]">
+                    <Cloud className="w-4 h-4 text-[#38BDF8]" />
+                    <span>{hi ? 'Google अकाउंट व क्लाउड सेव' : 'Google Account & Cloud Save'}</span>
+                  </div>
+                  <span className={`${UI.chip} text-[#CBD5E1]`}>
+                    {getOnlineHubStatusLabel(hubStatus, language)}
+                  </span>
                 </div>
                 <p className="text-[13px] text-[#94A3B8] leading-snug">
-                  {firebaseEmail
-                    ? hi
-                      ? `${firebaseEmail} के रूप में साइन इन।`
-                      : `Signed in as ${firebaseEmail}. Sync session for cloud save and multiplayer.`
-                    : hi
-                      ? 'क्रॉस-डिवाइस क्लाउड सेव और मल्टीप्लेयर के लिए Google से साइन इन करें।'
-                      : 'Sign in with Google for cross-device Cloud Save and multiplayer.'}
+                  {hi
+                    ? 'क्रॉस-डिवाइस क्लाउड सेव और ऑनलाइन सेवाओं के लिए Google से साइन इन करें।'
+                    : 'Sign in with Google for verified cross-device Cloud Save and online services.'}
                 </p>
                 <button
                   type="button"
@@ -1356,68 +1561,119 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                   className={`${UI.btnGoogle} w-full disabled:opacity-45`}
                 >
                   <GoogleIcon />
-                  <span>{authBusy ? 'Syncing…' : hi ? 'Google से जारी रखें' : 'Continue with Google'}</span>
+                  <span>
+                    {authBusy
+                      ? hi
+                        ? 'साइन इन हो रहा है…'
+                        : 'Signing In…'
+                      : hi
+                        ? 'Google से जारी रखें'
+                        : 'Continue with Google'}
+                  </span>
                 </button>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
+                {/* Verified Firebase Account Card (Continue with Google is NEVER shown here) */}
                 <div className={`${UI.card} p-2.5 flex flex-wrap items-center justify-between gap-2`}>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[14px] font-bold text-[#F8FAFC]">{account.username}</span>
-                      <span className="h-[22px] px-1.5 rounded-full bg-[#0E0F1A] border border-white/[0.08] text-[12px] font-mono text-[#38BDF8] inline-flex items-center">
-                        {account.playerCode}
+                      <span className="text-[14px] font-bold text-[#F8FAFC] truncate">
+                        {account?.username || firebaseUser.displayName || firebaseUser.email || 'Player'}
                       </span>
+                      <span
+                        className={`h-[22px] px-2 rounded-full text-[11px] font-semibold inline-flex items-center border ${
+                          hubStatus === 'online'
+                            ? 'bg-[#0C2A3B] border-[#38BDF8]/40 text-[#38BDF8]'
+                            : hubStatus === 'authenticated'
+                              ? 'bg-[#102A1E] border-[#4ADE80]/35 text-[#4ADE80]'
+                              : hubStatus === 'connection_error'
+                                ? 'bg-[#2D141C] border-[#F43F5E]/40 text-[#FDA4AF]'
+                                : 'bg-[#1D1C31] border-[#A78BFA]/40 text-[#DDD6FE]'
+                        }`}
+                      >
+                        {getOnlineHubStatusLabel(hubStatus, language)}
+                      </span>
+                      {account && (
+                        <span className="h-[22px] px-1.5 rounded-full bg-[#0E0F1A] border border-white/[0.08] text-[12px] font-mono text-[#38BDF8] inline-flex items-center">
+                          {account.playerCode}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-[12px] text-[#94A3B8] tabular-nums">
-                      ELO {account.pvpRating} ({account.pvpWins}W/{account.pvpLosses}L)
+                    <div className="text-[12px] text-[#94A3B8] truncate mt-0.5">
+                      {firebaseUser.email || (hi ? 'सत्यापित खाता' : 'Authenticated account')}
+                      {firebaseUser.emailVerified
+                        ? hi ? ' · सत्यापित' : ' · Verified'
+                        : hi ? ' · ईमेल सत्यापित नहीं' : ' · Email unverified'}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <form onSubmit={handleRenameSubmit} className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        aria-label="Username"
-                        value={renameInput}
-                        onChange={(e) => setRenameInput(e.target.value)}
-                        maxLength={20}
-                        className={`${inputCls} w-28`}
-                      />
-                      <button type="submit" disabled={authBusy} className={UI.btnSecondarySm}>
-                        {hi ? 'सेव' : 'Save'}
-                      </button>
-                    </form>
-                    <button type="button" onClick={() => void onSignOut()} className={UI.btnDangerSm}>
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>{hi ? 'बाहर' : 'Exit'}</span>
-                    </button>
-                  </div>
+                  <button type="button" onClick={() => void onSignOut()} className={UI.btnDangerSm}>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{hi ? 'साइन आउट' : 'Sign Out'}</span>
+                  </button>
                 </div>
 
+                {/* Firestore Cloud Save Card (Works independently of the multiplayer relay backend!) */}
                 <div className={`${UI.card} p-2.5 flex flex-col gap-2`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5">
-                      <Cloud className="w-4 h-4 text-[#38BDF8]" />
-                      {hi ? 'क्लाउड सेव' : 'Cloud Save'}
-                    </span>
-                    {account.emailVerified ? (
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[13px] font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5">
+                        <Cloud className="w-4 h-4 text-[#38BDF8]" />
+                        {hi ? 'क्लाउड सेव (Firebase)' : 'Cloud Save (Firebase)'}
+                      </span>
+                      <span
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-full border ${
+                          firestoreHealth === 'connected'
+                            ? 'bg-[#102A1E] border-[#4ADE80]/30 text-[#4ADE80]'
+                            : firestoreHealth === 'checking'
+                              ? 'bg-[#1D1C31] border-[#A78BFA]/30 text-[#DDD6FE]'
+                              : 'bg-[#2D141C] border-[#F43F5E]/35 text-[#FDA4AF]'
+                        }`}
+                      >
+                        {serviceHealthLabel(firestoreHealth, hi)}
+                      </span>
+                    </div>
+                    {firebaseUser.emailVerified ? (
                       <div className="flex items-center gap-1.5">
-                        <button type="button" disabled={cloudSyncBusy} onClick={() => void onManualCloudUpload()} className={UI.btnPrimaryXs}>
+                        <button
+                          type="button"
+                          disabled={cloudSyncBusy || !isOnline || firestoreHealth === 'offline'}
+                          onClick={() => void onManualCloudUpload()}
+                          className={`${UI.btnPrimaryXs} disabled:opacity-45`}
+                        >
                           <CloudUpload className="w-3.5 h-3.5" />
                           <span>{hi ? 'अपलोड' : 'Upload'}</span>
                         </button>
-                        <button type="button" disabled={cloudSyncBusy} onClick={() => void onManualCloudCheck()} className={UI.btnAccentBlueXs}>
+                        <button
+                          type="button"
+                          disabled={cloudSyncBusy || !isOnline || firestoreHealth === 'offline'}
+                          onClick={() => void onManualCloudCheck()}
+                          className={`${UI.btnAccentBlueXs} disabled:opacity-45`}
+                        >
                           <CloudDownload className="w-3.5 h-3.5" />
                           <span>{hi ? 'जाँचें' : 'Check'}</span>
                         </button>
                       </div>
                     ) : (
-                      <button type="button" disabled={authBusy} onClick={() => void handleGoogleLogin()} className={`${UI.btnGoogle} h-8 px-2.5 text-[12px]`}>
-                        <GoogleIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{hi ? 'Google जोड़ें' : 'Link Google'}</span>
-                      </button>
+                      <span className="text-[12px] text-[#FDA4AF]">
+                        {hi ? 'क्लाउड सेव के लिए सत्यापित ईमेल आवश्यक' : 'Verified Google email required'}
+                      </span>
                     )}
                   </div>
+
+                  {firestoreError && (
+                    <div className="px-2 py-1.5 rounded-[6px] bg-[#2D141C] border border-[#F43F5E]/35 text-[12px] text-[#FECDD3] flex items-center justify-between gap-2">
+                      <span className="leading-snug">{firestoreError}</span>
+                      <button
+                        type="button"
+                        disabled={retrying}
+                        onClick={() => void handleRetryConnection()}
+                        className="underline font-semibold shrink-0 cursor-pointer"
+                      >
+                        {hi ? 'पुनः' : 'Retry'}
+                      </button>
+                    </div>
+                  )}
 
                   {save.lastSavedAt && (
                     <div className="text-[11px] text-[#94A3B8] tabular-nums">
@@ -1474,6 +1730,79 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                         </button>
                       </div>
                     </div>
+                  )}
+                </div>
+
+                {/* Multiplayer & Social Backend Card */}
+                <div className={`${UI.card} p-2.5 flex flex-col gap-2`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5">
+                        {wsStatus === 'connected' ? (
+                          <Wifi className="w-4 h-4 text-[#38BDF8]" />
+                        ) : (
+                          <WifiOff className="w-4 h-4 text-[#FDA4AF]" />
+                        )}
+                        {hi ? 'मल्टीप्लेयर व सोशल सर्वर' : 'Multiplayer & Social Server'}
+                      </span>
+                      <span
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-full border ${
+                          wsStatus === 'connected'
+                            ? 'bg-[#0C2A3B] border-[#38BDF8]/35 text-[#38BDF8]'
+                            : relayHealth === 'checking'
+                              ? 'bg-[#1D1C31] border-[#A78BFA]/30 text-[#DDD6FE]'
+                              : 'bg-[#2D141C] border-[#F43F5E]/35 text-[#FDA4AF]'
+                        }`}
+                      >
+                        {wsStatus === 'connected'
+                          ? hi ? 'लाइव' : 'Connected'
+                          : serviceHealthLabel(relayHealth, hi)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={retrying || !isOnline}
+                      onClick={() => void handleRetryConnection()}
+                      className={`${UI.btnSecondarySm} disabled:opacity-45`}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                      <span>{hi ? 'पुनः कनेक्ट' : 'Retry Connection'}</span>
+                    </button>
+                  </div>
+
+                  {relayError && (
+                    <div className="px-2 py-1.5 rounded-[6px] bg-[#241724] border border-[#F43F5E]/30 text-[12px] text-[#FECDD3] leading-snug">
+                      {relayError}
+                    </div>
+                  )}
+
+                  {account ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                      <div className="text-[12px] text-[#94A3B8] tabular-nums">
+                        ELO {account.pvpRating} ({account.pvpWins}W/{account.pvpLosses}L)
+                      </div>
+                      <form onSubmit={handleRenameSubmit} className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          aria-label="Username"
+                          value={renameInput}
+                          onChange={(e) => setRenameInput(e.target.value)}
+                          maxLength={20}
+                          className={`${inputCls} w-32`}
+                        />
+                        <button type="submit" disabled={authBusy} className={UI.btnSecondarySm}>
+                          {hi ? 'सेव' : 'Save'}
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    !relayError && (
+                      <div className="text-[12px] text-[#94A3B8]">
+                        {hi
+                          ? 'आप Google से प्रमाणित हैं, लेकिन मल्टीप्लेयर सर्वर अभी कनेक्ट नहीं है।'
+                          : 'You are signed into Google, but the multiplayer session is not connected yet.'}
+                      </div>
+                    )
                   )}
                 </div>
               </div>

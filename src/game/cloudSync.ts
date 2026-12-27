@@ -1,6 +1,7 @@
 import { mergeLoginStreakState } from './loginStreak';
 import { createDefaultOpenWorldSave, mergeOpenWorldSave } from './openWorldSystems';
 import { mergeRealtySave } from './realty/progression';
+import { mergeShadowRunnerSave } from './runner/progression';
 import { sanitizeSaveData } from './storage';
 import { getClearedTrollCount, getTotalTrollStars, mergeTrollSave } from './troll/progression';
 import type { LevelProgress, SaveData, SkillTreeLevels, UpgradeLevels, WeaponId } from './types';
@@ -244,6 +245,7 @@ export function mergeSaveData(localSave: SaveData, cloudSave: SaveData): SaveDat
     ),
     trollMode: mergeTrollSave(localSave.trollMode, cloudSave.trollMode),
     realtyRush: mergeRealtySave(localSave.realtyRush, cloudSave.realtyRush),
+    shadowRunner: mergeShadowRunnerSave(localSave.shadowRunner, cloudSave.shadowRunner),
     ngPlusUnlocked: Boolean(localSave.ngPlusUnlocked || cloudSave.ngPlusUnlocked),
     ngPlusActive: Boolean(localSave.ngPlusActive),
     ngPlusCycle: Math.max(localSave.ngPlusCycle ?? 0, cloudSave.ngPlusCycle ?? 0),

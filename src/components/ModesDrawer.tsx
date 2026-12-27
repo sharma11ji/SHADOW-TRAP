@@ -9,6 +9,7 @@ import {
   Skull,
   Swords,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import { TROLL_TAGLINE } from '../game/troll/levels';
 import { ModalShell } from './ModalShell';
@@ -17,6 +18,8 @@ interface ModesDrawerProps {
   language: 'en' | 'hi';
   dailyClearedToday?: boolean;
   endlessBestScore?: number;
+  shadowRunnerBestScore?: number;
+  onOpenShadowRunner?: () => void;
   onEnterOpenWorld: () => void;
   onOpenDaily: () => void;
   onOpenEndless: () => void;
@@ -33,6 +36,8 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
   language,
   dailyClearedToday = false,
   endlessBestScore = 0,
+  shadowRunnerBestScore = 0,
+  onOpenShadowRunner,
   onEnterOpenWorld,
   onOpenDaily,
   onOpenEndless,
@@ -55,6 +60,24 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
     accent: string;
     onClick: () => void;
   }> = [
+    ...(onOpenShadowRunner
+      ? [
+          {
+            id: 'shadow_runner',
+            testId: 'drawer-shadow-runner',
+            label: hi ? 'शैडो रन 3D' : 'Shadow Run 3D',
+            meta:
+              shadowRunnerBestScore > 0
+                ? `${shadowRunnerBestScore.toLocaleString()} pts`
+                : hi
+                  ? '3-लेन अंतहीन दौड़'
+                  : '3-Lane Endless',
+            icon: <Zap className="w-4 h-4 text-[#FBBF24]" />,
+            accent: 'hover:border-[#FBBF24]/75',
+            onClick: onOpenShadowRunner,
+          },
+        ]
+      : []),
     {
       id: 'open_world',
       testId: 'drawer-open-world',
