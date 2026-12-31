@@ -2,21 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createRunnerState,
+  declineRunnerRevive,
   EMBER_POOL_SIZE,
   isPatternRowFair,
   OBS_POOL_SIZE,
   PARTICLE_POOL_SIZE,
   POWERUP_POOL_SIZE,
   queueRunnerAction,
+  reviveRunnerRun,
+  RUNNER_JETPACK_ALTITUDE,
   RUNNER_LANE_WIDTH,
   RUNNER_SLIDE_DURATION,
+  RUNNER_TRAIN_ROOF_Y,
   SEG_POOL_SIZE,
   selectFairPatternRow,
   startRunnerRun,
   stepRunner,
 } from './runner/engine';
 import { computeRunnerCameraTargets, stepRunnerCamera } from './runner/renderer';
-import { classifySwipe, createSwipeTracker, mapKeyToRunnerAction } from './runner/input';
+import {
+  classifySwipe,
+  createDoubleTapDetector,
+  createSwipeTracker,
+  mapKeyToRunnerAction,
+} from './runner/input';
 import {
   applyRunnerRunToSave,
   createDefaultShadowRunnerSave,
@@ -416,3 +425,186 @@ test('Third-person follow camera frames all 3 lanes and smooths gently across mo
   assert.ok(rig.camX > 0 && rig.camX < dest.camX, 'Camera X must damp smoothly rather than snapping');
   assert.ok(rig.camY > start.camY && rig.camY < dest.camY, 'Camera Y must follow jump gently');
 });
+
+test('Sloped train ramp lifts player cleanly onto parked train roof and drops off back end safely', () => {
+  const state = createRunnerState({ phase: 'playing', seed: 808 });
+  // Clear auto-spawned obstacles for deterministic ramp + train test
+  for (const ob of state.obstacles) ob.active = false;
+
+  const ramp = state.obstacles[0];
+  ramp.active = true;
+  ramp.kind = 'train_ramp';
+  ramp.lane = 0;
+  ramp.z = 5.0;
+  ramp.length = 6.0;
+  ramp.bottomY = 0;
+  ramp.height = RUNNER_TRAIN_ROOF_Y;
+  ramp.roofY = RUNNER_TRAIN_ROOF_Y;
+  ramp.isRamp = true;
+  ramp.velocityZ = 0;
+  ramp.halfWidth = 1.02;
+  ramp.hitResolved = false;
+
+  const train = state.obstacles[1];
+  train.active = true;
+  train.kind = 'monolith';
+  train.lane = 0;
+  train.z = 13.5;
+  train.length = 11.0;
+  train.bottomY = 0;
+  train.height = RUNNER_TRAIN_ROOF_Y;
+  train.roofY = RUNNER_TRAIN_ROOF_Y;
+  train.isRamp = false;
+  train.velocityZ = 0;
+  train.halfWidth = 1.05;
+  train.hitResolved = false;
+
+  let reachedRoof = false;
+  for (let i = 0; i < 65; i++) {
+    stepRunner(state, 1 / 60);
+    assert.equal(state.player.dead, false, 'Riding ramp onto train roof must never kill player');
+    if (state.player.y >= RUNNER_TRAIN_ROOF_Y - 0.15 && state.player.onGround) {
+      reachedRoof = true;
+    }
+  }
+  assert.equal(reachedRoof, true, 'Player should ride ramp smoothly up onto train roof');
+
+  // Continuing forward drops off end of train safely back to track y=0
+  for (let i = 0; i < 90; i++) stepRunner(state, 1 / 60);
+  assert.equal(state.player.dead, false);
+  assert.equal(state.player.y, 0);
+  assert.equal(state.player.onGround, true);
+});
+
+test('Hoverboard activates on command, absorbs oncoming train crash, and blasts obstacles clear', () => {
+  const state = createRunnerState({ phase: 'playing', seed: 909, hoverboardsLeft: 3 });
+  for (const ob of state.obstacles) ob.active = false;
+
+  queueRunnerAction(state, 'hoverboard');
+  stepRunner(state, 1 / 60);
+  assert.equal(state.hoverboardsLeft, 2);
+  assert.ok(state.player.hoverboardTimer > 25);
+
+  const train = state.obstacles[0];
+  train.active = true;
+  train.kind = 'train_moving';
+  train.lane = 0;
+  train.z = 0.6;
+  train.length = 10;
+  train.bottomY = 0;
+  train.height = RUNNER_TRAIN_ROOF_Y;
+  train.roofY = RUNNER_TRAIN_ROOF_Y;
+  train.isRamp = false;
+  train.velocityZ = 14;
+  train.halfWidth = 1.05;
+  train.hitResolved = false;
+
+  stepRunner(state, 1 / 60);
+  assert.equal(state.player.dead, false, 'Hoverboard must absorb oncoming train crash');
+  assert.equal(state.player.hoverboardTimer, 0, 'Hoverboard breaks on crash absorption');
+  assert.equal(train.active, false, 'Hoverboard shockwave blasts crashed train away');
+  assert.ok(state.player.invulnTimer > 1.0);
+});
+
+test('Jetpack flies to sky altitude and Super Sneakers jump clears train roof height', () => {
+  const state = createRunnerState({ phase: 'playing', seed: 1010 });
+  for (const ob of state.obstacles) ob.active = false;
+
+  // Super Sneakers jump height check
+  state.player.sneakersTimer = 8.0;
+  queueRunnerAction(state, 'jump');
+  let maxY = 0;
+  for (let i = 0; i < 40; i++) {
+    stepRunner(state, 1 / 60);
+    if (state.player.y > maxY) maxY = state.player.y;
+  }
+  assert.ok(
+    maxY > RUNNER_TRAIN_ROOF_Y + 0.5,
+    `Super Sneakers jump should clear train roof (${RUNNER_TRAIN_ROOF_Y}), got ${maxY.toFixed(2)}`,
+  );
+
+  // Jetpack ascent check
+  state.player.jetpackTimer = 5.0;
+  for (let i = 0; i < 45; i++) stepRunner(state, 1 / 60);
+  assert.ok(
+    state.player.y > RUNNER_JETPACK_ALTITUDE * 0.85,
+    `Jetpack should fly near ${RUNNER_JETPACK_ALTITUDE}, got ${state.player.y.toFixed(2)}`,
+  );
+});
+
+test('Save Me revive prompt continues run with Key or ends cleanly when declined', () => {
+  const state = createRunnerState({
+    phase: 'playing',
+    seed: 1111,
+    availableKeys: 3,
+    enableRevivePrompt: true,
+  });
+  for (const ob of state.obstacles) ob.active = false;
+
+  const train = state.obstacles[0];
+  train.active = true;
+  train.kind = 'monolith';
+  train.lane = 0;
+  train.z = 0.2;
+  train.length = 4;
+  train.bottomY = 0;
+  train.height = RUNNER_TRAIN_ROOF_Y;
+  train.roofY = RUNNER_TRAIN_ROOF_Y;
+  train.isRamp = false;
+  train.velocityZ = 0;
+  train.halfWidth = 1.0;
+  train.hitResolved = false;
+
+  stepRunner(state, 1 / 60);
+  assert.equal(state.player.dead, true);
+
+  for (let i = 0; i < 35; i++) stepRunner(state, 1 / 60);
+  assert.equal(state.phase, 'revive');
+
+  const revived = reviveRunnerRun(state, 'key');
+  assert.equal(revived, true);
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.player.dead, false);
+  assert.equal(state.availableKeys, 2);
+  assert.equal(state.reviveCount, 1);
+
+  // Crash again and decline revive -> transitions to gameover summary
+  state.player.invulnTimer = 0;
+  const bar = state.obstacles[1];
+  bar.active = true;
+  bar.kind = 'monolith';
+  bar.lane = 0;
+  bar.z = 0.2;
+  bar.length = 4;
+  bar.bottomY = 0;
+  bar.height = RUNNER_TRAIN_ROOF_Y;
+  bar.roofY = RUNNER_TRAIN_ROOF_Y;
+  bar.isRamp = false;
+  bar.velocityZ = 0;
+  bar.halfWidth = 1.0;
+  bar.hitResolved = false;
+
+  stepRunner(state, 1 / 60);
+  for (let i = 0; i < 35; i++) stepRunner(state, 1 / 60);
+  assert.equal(state.phase, 'revive');
+  declineRunnerRevive(state);
+  assert.equal(state.phase, 'gameover');
+  assert.ok(state.frozenSummary !== null);
+});
+
+test('Double-tap detector and 3-page lastSelectedHomeGame sanitize cleanly', () => {
+  const dbl = createDoubleTapDetector();
+  assert.equal(dbl.onTap(120, 400, 100), false);
+  assert.equal(dbl.onTap(124, 404, 240), true);
+  assert.equal(dbl.onTap(124, 404, 300), false, 'Should reset after firing double-tap');
+
+  assert.equal(mapKeyToRunnerAction('h'), 'hoverboard');
+  assert.equal(mapKeyToRunnerAction('Shift'), 'hoverboard');
+
+  const def = createDefaultSave();
+  assert.equal(def.lastSelectedHomeGame, 'runner');
+  assert.equal(sanitizeSaveData({ ...def, lastSelectedHomeGame: 'shadow' }).lastSelectedHomeGame, 'shadow');
+  assert.equal(sanitizeSaveData({ ...def, lastSelectedHomeGame: 'troll' }).lastSelectedHomeGame, 'troll');
+  assert.equal(sanitizeSaveData({ ...def, lastSelectedHomeGame: 'runner' }).lastSelectedHomeGame, 'runner');
+});
+

@@ -163,7 +163,7 @@ export function createDefaultSave(): SaveData {
     openWorld: createDefaultOpenWorldSave(),
     trollMode: createDefaultTrollSave(),
     realtyRush: createDefaultRealtySave(),
-    lastSelectedHomeGame: 'shadow',
+    lastSelectedHomeGame: 'runner',
     ngPlusUnlocked: false,
     ngPlusActive: false,
     ngPlusCycle: 0,
@@ -871,7 +871,12 @@ export function sanitizeSaveData(parsed: Partial<SaveData>): SaveData {
     trollMode: sanitizeTrollSave(parsed.trollMode),
     realtyRush: sanitizeRealtySave(parsed.realtyRush),
     shadowRunner: sanitizeShadowRunnerSave(parsed.shadowRunner),
-    lastSelectedHomeGame: parsed.lastSelectedHomeGame === 'troll' ? 'troll' : 'shadow',
+    lastSelectedHomeGame:
+      parsed.lastSelectedHomeGame === 'troll'
+        ? 'troll'
+        : parsed.lastSelectedHomeGame === 'shadow'
+          ? 'shadow'
+          : 'runner',
     ngPlusUnlocked: Boolean(
       parsed.ngPlusUnlocked ||
         completedLevels[TOTAL_LEVELS] ||

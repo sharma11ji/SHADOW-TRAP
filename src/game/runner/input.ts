@@ -4,6 +4,8 @@ export const SWIPE_MIN_DISTANCE_PX = 24;
 export const SWIPE_FAST_VELOCITY_PX_MS = 0.55;
 export const SWIPE_FAST_MIN_DISTANCE_PX = 14;
 export const SWIPE_AXIS_DOMINANCE = 1.18;
+export const DOUBLE_TAP_MAX_DELAY_MS = 310;
+export const DOUBLE_TAP_MAX_MOVE_PX = 26;
 
 export interface SwipeGestureStart {
   pointerId: number;
@@ -70,6 +72,12 @@ export function mapKeyToRunnerAction(key: string): RunnerAction | 'pause' | 'res
     case 's':
     case 'S':
       return 'slide';
+    case 'h':
+    case 'H':
+    case 'e':
+    case 'E':
+    case 'Shift':
+      return 'hoverboard';
     case 'p':
     case 'P':
     case 'Escape':
@@ -80,6 +88,38 @@ export function mapKeyToRunnerAction(key: string): RunnerAction | 'pause' | 'res
     default:
       return null;
   }
+}
+
+export interface DoubleTapDetector {
+  onTap(x: number, y: number, nowMs: number): boolean;
+  reset(): void;
+}
+
+/**
+ * Detects quick double-taps (like Subway Surfers hoverboard activation) without
+ * falsely triggering on swipes.
+ */
+export function createDoubleTapDetector(): DoubleTapDetector {
+  let lastTapMs = -1e9;
+  let lastX = 0;
+  let lastY = 0;
+  return {
+    onTap(x: number, y: number, nowMs: number): boolean {
+      const dt = nowMs - lastTapMs;
+      const dist = Math.hypot(x - lastX, y - lastY);
+      if (dt > 0 && dt <= DOUBLE_TAP_MAX_DELAY_MS && dist <= DOUBLE_TAP_MAX_MOVE_PX * 2) {
+        lastTapMs = -1e9;
+        return true;
+      }
+      lastTapMs = nowMs;
+      lastX = x;
+      lastY = y;
+      return false;
+    },
+    reset(): void {
+      lastTapMs = -1e9;
+    },
+  };
 }
 
 export interface SwipeTracker {
