@@ -1,10 +1,12 @@
-import { SKIN_BY_ID, WORLD_BY_ID } from '../constants';
-import type { SkinDef, WorldTheme } from '../types';
+import { SKIN_BY_ID } from '../constants';
+import type { SkinDef, WorldId } from '../types';
 import {
   laneToX,
   RUNNER_LANE_WIDTH,
   RUNNER_VISIBLE_DISTANCE,
+  SUBWAY_ZONE_NAMES,
 } from './engine';
+import { HOVERBOARD_BY_ID } from './progression';
 import type {
   RunnerEmber,
   RunnerObstacle,
@@ -39,6 +41,95 @@ interface CameraRig {
   roll: number;
 }
 
+interface ZonePalette {
+  skyTop: string;
+  skyMid: string;
+  skyBottom: string;
+  cityFar: string;
+  cityNear: string;
+  ballastEven: string;
+  ballastOdd: string;
+  wallColor: string;
+  wallTrim: string;
+  accent: string;
+  isTunnel?: boolean;
+  isNight?: boolean;
+}
+
+const ZONE_PALETTES: Record<WorldId, ZonePalette> = {
+  forest: {
+    skyTop: '#1D6FD8',
+    skyMid: '#56B4F5',
+    skyBottom: '#BAE6FD',
+    cityFar: '#3B6EA8',
+    cityNear: '#274E82',
+    ballastEven: '#5B6475',
+    ballastOdd: '#4E5666',
+    wallColor: '#B45309',
+    wallTrim: '#F59E0B',
+    accent: '#22D3EE',
+  },
+  city: {
+    skyTop: '#4C1D95',
+    skyMid: '#DB2777',
+    skyBottom: '#FDBA74',
+    cityFar: '#5B21B6',
+    cityNear: '#3B0764',
+    ballastEven: '#525266',
+    ballastOdd: '#454558',
+    wallColor: '#334155',
+    wallTrim: '#EC4899',
+    accent: '#F472B6',
+    isNight: true,
+  },
+  underground: {
+    skyTop: '#0B1120',
+    skyMid: '#1E293B',
+    skyBottom: '#334155',
+    cityFar: '#0F172A',
+    cityNear: '#1E293B',
+    ballastEven: '#3F4756',
+    ballastOdd: '#353C4A',
+    wallColor: '#475569',
+    wallTrim: '#FACC15',
+    accent: '#38BDF8',
+    isTunnel: true,
+    isNight: true,
+  },
+  castle: {
+    skyTop: '#7C2D12',
+    skyMid: '#EA580C',
+    skyBottom: '#FDE047',
+    cityFar: '#78350F',
+    cityNear: '#451A03',
+    ballastEven: '#635B55',
+    ballastOdd: '#564E49',
+    wallColor: '#9A3412',
+    wallTrim: '#FBBF24',
+    accent: '#FBBF24',
+  },
+  shadow: {
+    skyTop: '#06091B',
+    skyMid: '#1E1B4B',
+    skyBottom: '#0E7490',
+    cityFar: '#172554',
+    cityNear: '#0F172A',
+    ballastEven: '#384152',
+    ballastOdd: '#2E3645',
+    wallColor: '#1E293B',
+    wallTrim: '#22D3EE',
+    accent: '#22D3EE',
+    isNight: true,
+  },
+};
+
+const TRAIN_LIVERIES = [
+  { body: '#DC2626', side: '#991B1B', roof: '#E2E8F0', stripe: '#FACC15', cab: '#1E293B' },
+  { body: '#0284C7', side: '#0369A1', roof: '#F1F5F9', stripe: '#38BDF8', cab: '#0F172A' },
+  { body: '#D97706', side: '#B45309', roof: '#FEF3C7', stripe: '#EC4899', cab: '#1E293B' },
+  { body: '#059669', side: '#047857', roof: '#E2E8F0', stripe: '#A3E635', cab: '#0F172A' },
+] as const;
+
 const TRACK_HALF_WIDTH = RUNNER_LANE_WIDTH * 1.62;
 const NEAR_CLIP_Z = 0.9;
 
@@ -54,8 +145,8 @@ export interface RunnerCameraTargets {
 
 /**
  * Computes responsive third-person follow camera targets across all portrait
- * phone and tablet viewports so all 3 lanes, the player, and deep track
- * lookahead stay clearly framed without clipping.
+ * phone and tablet viewports so all 3 lanes, the player, train roofs, and deep
+ * track lookahead stay clearly framed without clipping.
  */
 export function computeRunnerCameraTargets(
   width: number,
@@ -81,7 +172,7 @@ export function computeRunnerCameraTargets(
     cx: safeW * 0.5,
     horizonY: isPortrait ? safeH * (aspect > 1.75 ? 0.36 : 0.32) : safeH * 0.32,
     camX: playerX * 0.56,
-    camY: 4.95 + playerY * 0.26 + (isMenu ? Math.sin(timeSec * 0.8) * 0.14 : 0),
+    camY: 4.95 + playerY * 0.72 + (isMenu ? Math.sin(timeSec * 0.8) * 0.14 : 0),
     camZ: -10.2 - (dashActive ? 0.75 : 0),
     fov: fovBase * dashKick,
     roll: -playerRollAngle * 0.055,
@@ -154,11 +245,11 @@ export class ShadowRunnerRenderer {
   };
 
   constructor() {
-    this.starField = Array.from({ length: 48 }, (_, i) => ({
+    this.starField = Array.from({ length: 42 }, (_, i) => ({
       nx: ((i * 73 + 17) % 100) / 100,
-      ny: ((i * 41 + 11) % 52) / 100,
-      r: 0.9 + (i % 3) * 0.65,
-      a: 0.25 + ((i * 19) % 60) / 100,
+      ny: ((i * 41 + 11) % 48) / 100,
+      r: 1.0 + (i % 3) * 0.65,
+      a: 0.3 + ((i * 19) % 60) / 100,
       tw: i * 1.3,
     }));
   }
@@ -193,7 +284,7 @@ export class ShadowRunnerRenderer {
     height: number,
     timeSec: number,
   ): void {
-    const world = WORLD_BY_ID[state.worldId];
+    const palette = ZONE_PALETTES[state.worldId] ?? ZONE_PALETTES.forest;
     const skin = SKIN_BY_ID[state.skinId];
     const dt = this.camInitialized ? Math.max(0, Math.min(0.05, timeSec - this.lastTimeSec)) : 1 / 60;
     this.lastTimeSec = timeSec;
@@ -204,7 +295,7 @@ export class ShadowRunnerRenderer {
       state.player.x,
       state.player.y,
       state.player.rollAngle,
-      state.player.dashTimer > 0,
+      state.player.dashTimer > 0 || state.player.jetpackTimer > 0,
       timeSec,
       state.phase === 'menu',
     );
@@ -222,7 +313,6 @@ export class ShadowRunnerRenderer {
       stepRunnerCamera(this.cam, target, dt);
     }
 
-    // Impact-only trauma shake (strictly zero during normal movement)
     const shakeMag = state.trauma > 0.02 ? state.trauma * state.trauma * 10 : 0;
     this.cam.shakeX = shakeMag > 0.25 ? Math.sin(timeSec * 53) * shakeMag : 0;
     this.cam.shakeY = shakeMag > 0.25 ? Math.cos(timeSec * 47) * shakeMag : 0;
@@ -234,17 +324,17 @@ export class ShadowRunnerRenderer {
       ctx.translate(-width * 0.5, -height * 0.5);
     }
 
-    // 1. Atmospheric Moonlit Sky & Horizon Silhouettes
-    this.drawSkyAndHorizon(ctx, world, width, height, timeSec, state);
+    // 1. Vibrant Metro Sky, Clouds / Stars & City Skyline
+    this.drawSkyAndHorizon(ctx, palette, width, height, timeSec, state);
 
-    // 2. Sort active track segments back-to-front and render causeway + flanking props
-    this.drawTrackSegments(ctx, state, world, timeSec);
+    // 2. 3 Railway Tracks with sleepers, steel rails, station walls & props
+    this.drawTrackSegments(ctx, state, palette, timeSec);
 
-    // 3. Build painter-sorted queue for obstacles, embers, power-ups, player, Shadow Copy & particles
+    // 3. Painter-sorted queue for trains, ramps, barriers, coins, powerups, hero, Guard+Dog & particles
     this.drawCount = 0;
     for (let i = 0; i < state.obstacles.length; i++) {
       const ob = state.obstacles[i];
-      if (ob.active && ob.z > -6 && ob.z < RUNNER_VISIBLE_DISTANCE) {
+      if (ob.active && ob.z + ob.length * 0.5 > -6 && ob.z - ob.length * 0.5 < RUNNER_VISIBLE_DISTANCE) {
         this.pushDraw('obstacle', ob.z, i);
       }
     }
@@ -269,13 +359,11 @@ export class ShadowRunnerRenderer {
 
     this.pushDraw('player', 0, 0);
 
-    // Shadow Copy stalks behind the player (closer to camera)
-    const shadowZ = -1.6 - (1 - state.player.shadowProximity) * 3.8;
+    const guardZ = -1.6 - (1 - state.player.shadowProximity) * 3.8;
     if (state.phase !== 'menu' || state.player.shadowProximity > 0.1) {
-      this.pushDraw('shadow', shadowZ, 0);
+      this.pushDraw('shadow', guardZ, 0);
     }
 
-    // Insertion sort (near-linear on small fixed arrays, zero allocations)
     for (let i = 1; i < this.drawCount; i++) {
       const curKind = this.drawQueue[i].kind;
       const curZ = this.drawQueue[i].z;
@@ -295,9 +383,9 @@ export class ShadowRunnerRenderer {
     for (let i = 0; i < this.drawCount; i++) {
       const item = this.drawQueue[i];
       if (item.kind === 'obstacle') {
-        this.drawObstacle(ctx, state.obstacles[item.index], world);
+        this.drawObstacle(ctx, state.obstacles[item.index], palette, timeSec);
       } else if (item.kind === 'ember') {
-        this.drawEmber(ctx, state.embers[item.index], timeSec);
+        this.drawCoinOrKey(ctx, state.embers[item.index], timeSec);
       } else if (item.kind === 'powerup') {
         this.drawPowerup(ctx, state.powerups[item.index], timeSec);
       } else if (item.kind === 'particle') {
@@ -305,111 +393,122 @@ export class ShadowRunnerRenderer {
       } else if (item.kind === 'player') {
         this.drawHero(ctx, state, skin, timeSec);
       } else if (item.kind === 'shadow') {
-        this.drawShadowCopy(ctx, state, shadowZ, timeSec);
+        this.drawInspectorAndDog(ctx, state, guardZ, timeSec);
       }
     }
 
-    // 4. Overhead gothic arches rendered after mid-depth entities for crisp depth framing
-    this.drawOverheadArches(ctx, state, world);
+    // 4. Overhead railway catenary gantries
+    this.drawOverheadGantries(ctx, state, palette);
 
-    // 5. Speed lines & Shadow danger vignette
-    this.drawAtmosphericOverlays(ctx, state, world, width, height, timeSec);
+    // 5. Zone Transition Banner + Speed lines + Guard Danger Vignette
+    this.drawAtmosphericOverlays(ctx, state, palette, width, height, timeSec);
 
     ctx.restore();
   }
 
   private drawSkyAndHorizon(
     ctx: CanvasRenderingContext2D,
-    world: WorldTheme,
+    palette: ZonePalette,
     width: number,
     height: number,
     timeSec: number,
     state: RunnerState,
   ): void {
     const horizonY = this.cam.horizonY + this.cam.shakeY;
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + height * 0.12);
-    skyGrad.addColorStop(0, world.skyTop);
-    skyGrad.addColorStop(0.65, world.skyBottom);
-    skyGrad.addColorStop(1, hexToRgba(world.accentColor, 0.24));
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + height * 0.08);
+    skyGrad.addColorStop(0, palette.skyTop);
+    skyGrad.addColorStop(0.62, palette.skyMid);
+    skyGrad.addColorStop(1, palette.skyBottom);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(-30, -30, width + 60, height + 60);
 
-    // Stars
-    for (let i = 0; i < this.starField.length; i++) {
-      const s = this.starField[i];
-      const sx = s.nx * width;
-      const sy = s.ny * horizonY * 1.4;
-      const twinkle = 0.65 + Math.sin(timeSec * 2 + s.tw) * 0.35;
-      ctx.fillStyle = `rgba(248, 250, 252, ${s.a * twinkle})`;
+    if (palette.isNight) {
+      for (let i = 0; i < this.starField.length; i++) {
+        const s = this.starField[i];
+        const sx = s.nx * width;
+        const sy = s.ny * horizonY * 1.2;
+        const twinkle = 0.6 + Math.sin(timeSec * 2.2 + s.tw) * 0.4;
+        ctx.fillStyle = `rgba(248, 250, 252, ${s.a * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Bright sun & stylized puffy Subway Surfers clouds
+      const sunX = width * 0.72 - this.cam.camX * 5;
+      const sunY = horizonY * 0.42;
+      const sunR = Math.max(22, Math.min(width, height) * 0.068);
+      const sunHalo = ctx.createRadialGradient(sunX, sunY, sunR * 0.3, sunX, sunY, sunR * 2.8);
+      sunHalo.addColorStop(0, 'rgba(254, 249, 195, 0.9)');
+      sunHalo.addColorStop(0.5, 'rgba(253, 224, 71, 0.25)');
+      sunHalo.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = sunHalo;
       ctx.beginPath();
-      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, sunR * 2.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fluffy vector clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      for (let c = 0; c < 4; c++) {
+        const cx = (((c * 0.29 + timeSec * 0.012) % 1.2) - 0.1) * width - this.cam.camX * 4;
+        const cy = horizonY * (0.28 + (c % 2) * 0.22);
+        const cr = 16 + (c % 3) * 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+        ctx.arc(cx + cr * 0.9, cy - cr * 0.25, cr * 0.82, 0, Math.PI * 2);
+        ctx.arc(cx + cr * 1.75, cy + cr * 0.08, cr * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Eclipse Moon perched near the vanishing point axis
-    const moonX = width * 0.5 - this.cam.camX * 6;
-    const moonY = horizonY * 0.52;
-    const moonR = Math.max(26, Math.min(width, height) * 0.088);
-    const moonHalo = ctx.createRadialGradient(moonX, moonY, moonR * 0.5, moonX, moonY, moonR * 3.1);
-    moonHalo.addColorStop(0, hexToRgba(world.accentColor, 0.35));
-    moonHalo.addColorStop(0.45, hexToRgba(world.particleColor, 0.12));
-    moonHalo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = moonHalo;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR * 3.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#F8FAFC';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
-    ctx.fill();
-    // Dark eclipse bite for unmistakable Shadow Trap silhouette
-    ctx.fillStyle = world.skyTop;
-    ctx.beginPath();
-    ctx.arc(moonX + moonR * 0.28, moonY - moonR * 0.12, moonR * 0.86, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Distant gothic skyline / mountain ridge
-    const swayX = -this.cam.camX * 10;
-    ctx.fillStyle = world.tileDark;
-    ctx.beginPath();
-    ctx.moveTo(-40, horizonY + 8);
-    const steps = 14;
-    for (let i = 0; i <= steps; i++) {
-      const px = (i / steps) * (width + 80) - 40 + (swayX % 40);
-      const centerFactor = 1 - Math.abs(i / steps - 0.5) * 1.4;
-      const spire = (i % 3 === 0 ? 0.18 : i % 2 === 0 ? 0.1 : 0.05) * height;
-      const py = horizonY - spire * Math.max(0.28, 0.72 - centerFactor * 0.45);
-      ctx.lineTo(px, py);
+    // Layered Metro City Skyline
+    const swayFar = -this.cam.camX * 6;
+    ctx.fillStyle = palette.cityFar;
+    const farCount = 12;
+    const bwFar = (width + 80) / farCount;
+    for (let i = 0; i < farCount; i++) {
+      const bx = i * bwFar - 40 + (swayFar % bwFar);
+      const bh = (0.12 + ((i * 37) % 15) * 0.012) * height;
+      ctx.fillRect(bx, horizonY - bh, bwFar * 0.92, bh + 10);
     }
-    ctx.lineTo(width + 40, horizonY + 8);
-    ctx.closePath();
-    ctx.fill();
 
-    // Void floor beneath the elevated bridge
-    const abyssGrad = ctx.createLinearGradient(0, horizonY, 0, height);
-    abyssGrad.addColorStop(0, hexToRgba(world.skyBottom, 0.95));
-    abyssGrad.addColorStop(0.25, world.tileDark);
-    abyssGrad.addColorStop(1, '#06070C');
-    ctx.fillStyle = abyssGrad;
+    const swayNear = -this.cam.camX * 11;
+    ctx.fillStyle = palette.cityNear;
+    const nearCount = 9;
+    const bwNear = (width + 90) / nearCount;
+    for (let i = 0; i < nearCount; i++) {
+      const bx = i * bwNear - 45 + (swayNear % bwNear);
+      const bh = (0.08 + ((i * 53) % 12) * 0.011) * height;
+      ctx.fillRect(bx, horizonY - bh, bwNear * 0.88, bh + 10);
+      if (palette.isNight) {
+        ctx.fillStyle = hexToRgba('#FDE047', 0.45);
+        for (let wy = 8; wy < bh - 10; wy += 12) {
+          ctx.fillRect(bx + 6, horizonY - bh + wy, 4, 5);
+          if (bwNear > 32) ctx.fillRect(bx + 16, horizonY - bh + wy, 4, 5);
+        }
+        ctx.fillStyle = palette.cityNear;
+      }
+    }
+
+    // Ground / Yard floor below horizon
+    const yardGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+    yardGrad.addColorStop(0, palette.cityNear);
+    yardGrad.addColorStop(0.28, '#1E293B');
+    yardGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = yardGrad;
     ctx.fillRect(-30, horizonY, width + 60, height - horizonY + 60);
-
-    // Subtle floating horizon mist glow
-    const mistGrad = ctx.createLinearGradient(0, horizonY - 22, 0, horizonY + 42);
-    mistGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    mistGrad.addColorStop(0.5, hexToRgba(world.accentColor, state.player.dashTimer > 0 ? 0.34 : 0.18));
-    mistGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = mistGrad;
-    ctx.fillRect(0, horizonY - 22, width, 64);
   }
 
   private drawTrackSegments(
     ctx: CanvasRenderingContext2D,
     state: RunnerState,
-    world: WorldTheme,
+    palette: ZonePalette,
     timeSec: number,
   ): void {
-    // Reuse pre-allocated order buffer sorted farthest-to-nearest (zero GC per frame)
     const order = this.segmentOrder;
     order.length = 0;
     for (let i = 0; i < state.segments.length; i++) {
@@ -432,29 +531,26 @@ export class ShadowRunnerRenderer {
     const activeLaneIdx = state.player.targetLane + 1;
     for (let k = 0; k < order.length; k++) {
       const seg = state.segments[order[k]];
-      this.drawSingleSegment(ctx, seg, world, timeSec, activeLaneIdx);
+      this.drawSingleSegment(ctx, seg, palette, timeSec, activeLaneIdx);
     }
   }
 
   private drawSingleSegment(
     ctx: CanvasRenderingContext2D,
     seg: RunnerTrackSegment,
-    world: WorldTheme,
+    palette: ZonePalette,
     timeSec: number,
     activeLaneIdx: number,
   ): void {
-    const segWorld = WORLD_BY_ID[seg.worldId] ?? world;
+    const segPal = ZONE_PALETTES[seg.worldId] ?? palette;
     const zNear = Math.max(this.cam.camZ + NEAR_CLIP_Z, seg.zStart);
     const zFar = Math.min(RUNNER_VISIBLE_DISTANCE, seg.zStart + seg.length);
     if (zFar <= zNear) return;
 
     const fogT = Math.min(1, Math.max(0, zNear / RUNNER_VISIBLE_DISTANCE));
     const isAlt = seg.index % 2 === 0;
-    const laneColors = isAlt
-      ? ['#1A1F2E', '#1E2436', '#1A1F2E']
-      : ['#141825', '#171C2B', '#141825'];
 
-    // Draw each of the 3 lanes individually so gaps punch crisp chasm openings
+    // 3 Railway Track Lanes
     for (let i = 0; i < 3; i++) {
       const leftX = (i - 1.5) * RUNNER_LANE_WIDTH;
       const rightX = (i - 0.5) * RUNNER_LANE_WIDTH;
@@ -466,8 +562,7 @@ export class ShadowRunnerRenderer {
       if (!p1.visible || !p2.visible || !p3.visible || !p4.visible) continue;
 
       if (seg.gapLanes[i]) {
-        // Deep fractured abyss gap with eerie warning rim
-        ctx.fillStyle = '#06050B';
+        ctx.fillStyle = '#070910';
         ctx.beginPath();
         ctx.moveTo(p1.sx, p1.sy);
         ctx.lineTo(p2.sx, p2.sy);
@@ -475,15 +570,14 @@ export class ShadowRunnerRenderer {
         ctx.lineTo(p4.sx, p4.sy);
         ctx.closePath();
         ctx.fill();
-
-        ctx.strokeStyle = hexToRgba('#F43F5E', 0.72 * (1 - fogT * 0.7));
-        ctx.lineWidth = Math.max(1.2, p1.scale * 0.08);
+        ctx.strokeStyle = hexToRgba('#EF4444', 0.8 * (1 - fogT * 0.7));
+        ctx.lineWidth = Math.max(1.5, p1.scale * 0.08);
         ctx.stroke();
         continue;
       }
 
-      // Main stone lane surface
-      ctx.fillStyle = laneColors[i];
+      // Crushed stone railway ballast
+      ctx.fillStyle = isAlt ? segPal.ballastEven : segPal.ballastOdd;
       ctx.beginPath();
       ctx.moveTo(p1.sx, p1.sy);
       ctx.lineTo(p2.sx, p2.sy);
@@ -492,24 +586,49 @@ export class ShadowRunnerRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Subtle atmospheric tint wash matching active Shadow Trap realm
-      const isPlayerLane = i === activeLaneIdx;
-      ctx.fillStyle = hexToRgba(segWorld.tileTop, (isPlayerLane ? 0.22 : 0.13) * (1 - fogT * 0.6));
-      ctx.fill();
+      // Subtle highlight on active player lane
+      if (i === activeLaneIdx) {
+        ctx.fillStyle = hexToRgba(segPal.accent, 0.09 * (1 - fogT * 0.7));
+        ctx.fill();
+      }
 
-      // Subtle horizontal slab seam line for crisp speed sensation
-      ctx.strokeStyle = hexToRgba('#090B12', 0.7);
-      ctx.lineWidth = Math.max(1, p1.scale * 0.045);
-      ctx.beginPath();
-      ctx.moveTo(p1.sx, p1.sy);
-      ctx.lineTo(p2.sx, p2.sy);
-      ctx.stroke();
+      // Repeating Wooden Railway Sleepers (4 ties per segment!)
+      const ties = 4;
+      const laneCenter = (i - 1) * RUNNER_LANE_WIDTH;
+      for (let t = 0; t < ties; t++) {
+        const tz = seg.zStart + (t + 0.5) * (seg.length / ties);
+        if (tz <= zNear || tz >= zFar) continue;
+        const tl = this.projectInto(laneCenter - 0.96, 0.02, tz, this.projE);
+        const tr = this.projectInto(laneCenter + 0.96, 0.02, tz, this.projF);
+        if (tl.visible && tr.visible) {
+          ctx.strokeStyle = hexToRgba('#78350F', 0.92 * (1 - fogT * 0.65));
+          ctx.lineWidth = Math.max(1.5, tl.scale * 0.24);
+          ctx.beginPath();
+          ctx.moveTo(tl.sx, tl.sy);
+          ctx.lineTo(tr.sx, tr.sy);
+          ctx.stroke();
+        }
+      }
 
-      // Glowing rune lane divider rails
+      // Twin gleaming Steel Rails per lane
+      for (const railOff of [-0.68, 0.68]) {
+        const rx = laneCenter + railOff;
+        const rNear = this.projectInto(rx, 0.05, zNear, this.projE);
+        const rFar = this.projectInto(rx, 0.05, zFar, this.projF);
+        if (rNear.visible && rFar.visible) {
+          ctx.strokeStyle = hexToRgba('#E2E8F0', 0.88 * (1 - fogT * 0.65));
+          ctx.lineWidth = Math.max(1.2, rNear.scale * 0.095);
+          ctx.beginPath();
+          ctx.moveTo(rNear.sx, rNear.sy);
+          ctx.lineTo(rFar.sx, rFar.sy);
+          ctx.stroke();
+        }
+      }
+
+      // Lane separator yellow line
       if (i > 0) {
-        const railActive = i === activeLaneIdx || i === activeLaneIdx + 1;
-        ctx.strokeStyle = hexToRgba(segWorld.accentColor, (railActive ? 0.56 : 0.3) * (1 - fogT * 0.72));
-        ctx.lineWidth = Math.max(1, p1.scale * (railActive ? 0.075 : 0.052));
+        ctx.strokeStyle = hexToRgba('#FACC15', 0.34 * (1 - fogT * 0.72));
+        ctx.lineWidth = Math.max(1, p1.scale * 0.045);
         ctx.beginPath();
         ctx.moveTo(p1.sx, p1.sy);
         ctx.lineTo(p4.sx, p4.sy);
@@ -517,9 +636,9 @@ export class ShadowRunnerRenderer {
       }
     }
 
-    // Left & right raised obsidian parapet curbs
-    const curbW = 0.55;
-    const curbH = 0.55;
+    // Left & Right Subway Platform Walls / Curbs
+    const curbW = 0.85;
+    const curbH = 0.75;
     for (const side of [-1, 1] as const) {
       const innerX = side * TRACK_HALF_WIDTH;
       const outerX = side * (TRACK_HALF_WIDTH + curbW);
@@ -528,7 +647,7 @@ export class ShadowRunnerRenderer {
       const c = this.projectInto(outerX, curbH, zFar, this.projC);
       const d = this.projectInto(innerX, curbH, zFar, this.projD);
       if (a.visible && b.visible && c.visible && d.visible) {
-        ctx.fillStyle = isAlt ? segWorld.tileFill : segWorld.tileDark;
+        ctx.fillStyle = isAlt ? '#CBD5E1' : '#94A3B8';
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(b.sx, b.sy);
@@ -537,20 +656,19 @@ export class ShadowRunnerRenderer {
         ctx.closePath();
         ctx.fill();
 
-        // Inner bevel edge highlight
-        ctx.strokeStyle = hexToRgba(segWorld.tileTopHighlight, 0.58 * (1 - fogT * 0.8));
-        ctx.lineWidth = Math.max(1, a.scale * 0.04);
+        // Yellow safety edge strip along platform curb!
+        ctx.strokeStyle = hexToRgba('#FACC15', 0.88 * (1 - fogT * 0.75));
+        ctx.lineWidth = Math.max(1.5, a.scale * 0.09);
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(d.sx, d.sy);
         ctx.stroke();
       }
 
-      // Vertical inner face dropping to bridge deck
-      const baseNear = this.projectInto(innerX, 0, zNear, this.projB);
-      const baseFar = this.projectInto(innerX, 0, zFar, this.projC);
+      const baseNear = this.projectInto(innerX, 0, zNear, this.projE);
+      const baseFar = this.projectInto(innerX, 0, zFar, this.projF);
       if (a.visible && d.visible && baseNear.visible && baseFar.visible) {
-        ctx.fillStyle = segWorld.tileDark;
+        ctx.fillStyle = isAlt ? segPal.wallColor : '#334155';
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(baseNear.sx, baseNear.sy);
@@ -561,14 +679,14 @@ export class ShadowRunnerRenderer {
       }
     }
 
-    // Distance fog blend over far segments
-    if (fogT > 0.35) {
+    // Distance atmospheric blend
+    if (fogT > 0.42) {
       const f1 = this.projectInto(-TRACK_HALF_WIDTH - curbW, 0, zNear, this.projA);
       const f2 = this.projectInto(TRACK_HALF_WIDTH + curbW, 0, zNear, this.projB);
       const f3 = this.projectInto(TRACK_HALF_WIDTH + curbW, 0, zFar, this.projC);
       const f4 = this.projectInto(-TRACK_HALF_WIDTH - curbW, 0, zFar, this.projD);
       if (f1.visible && f2.visible && f3.visible && f4.visible) {
-        ctx.fillStyle = hexToRgba(segWorld.skyBottom, (fogT - 0.35) * 0.82);
+        ctx.fillStyle = hexToRgba(segPal.skyBottom, (fogT - 0.42) * 0.65);
         ctx.beginPath();
         ctx.moveTo(f1.sx, f1.sy);
         ctx.lineTo(f2.sx, f2.sy);
@@ -579,14 +697,14 @@ export class ShadowRunnerRenderer {
       }
     }
 
-    // Flanking environmental props (trees, lantern posts, banners, obelisks)
+    // Flanking trackside props (station signs, graffiti walls, signal lights, trees)
     const propZ = seg.zStart + seg.length * 0.5;
-    if (propZ > this.cam.camZ + 2 && propZ < RUNNER_VISIBLE_DISTANCE - 8) {
+    if (propZ > this.cam.camZ + 2 && propZ < RUNNER_VISIBLE_DISTANCE - 10) {
       if (seg.hasLeftProp) {
-        this.drawSideProp(ctx, -(TRACK_HALF_WIDTH + 1.45), propZ, seg.propKind, segWorld, timeSec, seg.index);
+        this.drawSideProp(ctx, -(TRACK_HALF_WIDTH + 1.55), propZ, seg.propKind, segPal, timeSec, seg.index);
       }
       if (seg.hasRightProp) {
-        this.drawSideProp(ctx, TRACK_HALF_WIDTH + 1.45, propZ, seg.propKind, segWorld, timeSec, seg.index + 1);
+        this.drawSideProp(ctx, TRACK_HALF_WIDTH + 1.55, propZ, seg.propKind, segPal, timeSec, seg.index + 1);
       }
     }
   }
@@ -596,116 +714,130 @@ export class ShadowRunnerRenderer {
     x: number,
     z: number,
     kind: RunnerTrackSegment['propKind'],
-    world: WorldTheme,
+    palette: ZonePalette,
     timeSec: number,
     seed: number,
   ): void {
-    const base = this.projectInto(x, 0, z, this.projA);
+    const base = this.projectInto(x, 0.75, z, this.projA);
     if (!base.visible) return;
     const s = base.scale;
-    const fogAlpha = Math.max(0.18, 1 - z / RUNNER_VISIBLE_DISTANCE);
+    const fogAlpha = Math.max(0.2, 1 - z / RUNNER_VISIBLE_DISTANCE);
     ctx.save();
     ctx.globalAlpha = fogAlpha;
 
-    if (kind === 'lantern_post') {
-      const h = 4.2 * s;
-      ctx.fillStyle = '#0F121D';
+    if (kind === 'station_sign') {
+      const h = 3.8 * s;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(base.sx - 0.1 * s, base.sy - h, 0.2 * s, h);
+      const signW = 1.9 * s;
+      const signH = 0.85 * s;
+      const dir = x < 0 ? 1 : -1;
+      const sx = x < 0 ? base.sx - signW * 0.3 : base.sx - signW * 0.7;
+      ctx.fillStyle = '#1D4ED8';
+      ctx.fillRect(sx, base.sy - h, signW, signH);
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = Math.max(1.2, 0.08 * s);
+      ctx.strokeRect(sx, base.sy - h, signW, signH);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(sx + signW * 0.14, base.sy - h + signH * 0.35, signW * 0.72, Math.max(2, signH * 0.28));
+      void dir;
+    } else if (kind === 'graffiti_wall') {
+      const w = 1.6 * s;
+      const h = 3.4 * s;
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(base.sx - w * 0.5, base.sy - h, w, h);
+      const artColors = ['#EC4899', '#22D3EE', '#FACC15', '#A3E635'];
+      ctx.fillStyle = artColors[seed % artColors.length];
+      ctx.beginPath();
+      ctx.arc(base.sx, base.sy - h * 0.55, w * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = artColors[(seed + 1) % artColors.length];
+      ctx.fillRect(base.sx - w * 0.38, base.sy - h * 0.32, w * 0.76, h * 0.16);
+    } else if (kind === 'signal_tower') {
+      const h = 4.6 * s;
+      ctx.fillStyle = '#1E293B';
       ctx.fillRect(base.sx - 0.14 * s, base.sy - h, 0.28 * s, h);
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(base.sx - 0.34 * s, base.sy - h - 0.2 * s, 0.68 * s, 1.3 * s);
+      const greenOn = Math.floor(timeSec * 1.5 + seed) % 2 === 0;
+      ctx.fillStyle = greenOn ? '#22C55E' : '#334155';
+      ctx.beginPath();
+      ctx.arc(base.sx, base.sy - h + 0.18 * s, Math.max(2, 0.18 * s), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = greenOn ? '#334155' : '#EF4444';
+      ctx.beginPath();
+      ctx.arc(base.sx, base.sy - h + 0.68 * s, Math.max(2, 0.18 * s), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'lantern_post') {
+      const h = 4.4 * s;
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(base.sx - 0.12 * s, base.sy - h, 0.24 * s, h);
       const armDir = x < 0 ? 1 : -1;
       ctx.fillRect(base.sx, base.sy - h, armDir * 0.9 * s, 0.16 * s);
       const lx = base.sx + armDir * 0.85 * s;
-      const ly = base.sy - h + 0.45 * s;
-      const pulse = 0.88 + Math.sin(timeSec * 4 + seed) * 0.12;
-      const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, 1.35 * s * pulse);
-      halo.addColorStop(0, hexToRgba(world.accentColor, 0.65));
+      const ly = base.sy - h + 0.38 * s;
+      const halo = ctx.createRadialGradient(lx, ly, 0, lx, ly, 1.2 * s);
+      halo.addColorStop(0, hexToRgba(palette.accent, 0.7));
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(lx, ly, 1.35 * s * pulse, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 1.2 * s, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#FEF3C7';
+      ctx.fillStyle = '#FEF9C3';
       ctx.beginPath();
-      ctx.arc(lx, ly, Math.max(1.5, 0.22 * s), 0, Math.PI * 2);
+      ctx.arc(lx, ly, Math.max(1.8, 0.2 * s), 0, Math.PI * 2);
       ctx.fill();
     } else if (kind === 'tree') {
-      const trunkH = 5.4 * s;
-      ctx.fillStyle = '#0D1119';
-      ctx.fillRect(base.sx - 0.28 * s, base.sy - trunkH, 0.56 * s, trunkH);
-      ctx.fillStyle = world.tileTop;
+      const trunkH = 3.8 * s;
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(base.sx - 0.22 * s, base.sy - trunkH, 0.44 * s, trunkH);
+      ctx.fillStyle = '#16A34A';
       ctx.beginPath();
-      ctx.moveTo(base.sx, base.sy - trunkH * 1.45);
-      ctx.lineTo(base.sx - 1.55 * s, base.sy - trunkH * 0.55);
-      ctx.lineTo(base.sx + 1.55 * s, base.sy - trunkH * 0.55);
-      ctx.closePath();
+      ctx.arc(base.sx, base.sy - trunkH * 1.15, 1.25 * s, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = world.tileDark;
+      ctx.fillStyle = '#22C55E';
       ctx.beginPath();
-      ctx.moveTo(base.sx, base.sy - trunkH * 1.15);
-      ctx.lineTo(base.sx - 1.85 * s, base.sy - trunkH * 0.28);
-      ctx.lineTo(base.sx + 1.85 * s, base.sy - trunkH * 0.28);
-      ctx.closePath();
-      ctx.fill();
-    } else if (kind === 'banner') {
-      const poleH = 4.9 * s;
-      ctx.fillStyle = '#1E2233';
-      ctx.fillRect(base.sx - 0.1 * s, base.sy - poleH, 0.2 * s, poleH);
-      const sway = Math.sin(timeSec * 3.5 + seed) * 0.25 * s;
-      ctx.fillStyle = hexToRgba(world.accentColor, 0.85);
-      ctx.beginPath();
-      ctx.moveTo(base.sx, base.sy - poleH + 0.15 * s);
-      ctx.lineTo(base.sx + 0.9 * s + sway, base.sy - poleH + 0.7 * s);
-      ctx.lineTo(base.sx + 0.65 * s + sway, base.sy - poleH + 2.2 * s);
-      ctx.lineTo(base.sx, base.sy - poleH + 1.8 * s);
-      ctx.closePath();
+      ctx.arc(base.sx - 0.35 * s, base.sy - trunkH * 1.25, 0.85 * s, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Pillar / obelisk
-      const h = (kind === 'obelisk' ? 5.8 : 4.6) * s;
-      const w = 0.92 * s;
-      ctx.fillStyle = world.tileFill;
+      const h = 4.6 * s;
+      const w = 0.85 * s;
+      ctx.fillStyle = '#334155';
       ctx.fillRect(base.sx - w * 0.5, base.sy - h, w, h);
-      ctx.fillStyle = world.tileDark;
-      ctx.fillRect(base.sx + w * 0.15, base.sy - h, w * 0.35, h);
-      ctx.fillStyle = hexToRgba(world.accentColor, 0.68);
-      ctx.fillRect(base.sx - w * 0.1, base.sy - h * 0.82, w * 0.2, h * 0.52);
+      ctx.fillStyle = palette.wallTrim;
+      ctx.fillRect(base.sx - w * 0.14, base.sy - h * 0.82, w * 0.28, h * 0.55);
     }
 
     ctx.restore();
   }
 
-  private drawOverheadArches(
+  private drawOverheadGantries(
     ctx: CanvasRenderingContext2D,
     state: RunnerState,
-    world: WorldTheme,
+    palette: ZonePalette,
   ): void {
     for (let i = 0; i < state.segments.length; i++) {
       const seg = state.segments[i];
       if (!seg.active || !seg.hasOverheadArch) continue;
       const az = seg.zStart + seg.length * 0.5;
       if (az <= this.cam.camZ + 2.5 || az >= RUNNER_VISIBLE_DISTANCE - 10) continue;
-      const segWorld = WORLD_BY_ID[seg.worldId] ?? world;
-      const leftB = this.projectInto(-(TRACK_HALF_WIDTH + 0.55), 0, az, this.projA);
-      const rightB = this.projectInto(TRACK_HALF_WIDTH + 0.55, 0, az, this.projB);
-      const leftT = this.projectInto(-(TRACK_HALF_WIDTH + 0.55), 6.2, az, this.projC);
-      const rightT = this.projectInto(TRACK_HALF_WIDTH + 0.55, 6.2, az, this.projD);
+      const leftB = this.projectInto(-(TRACK_HALF_WIDTH + 0.6), 0, az, this.projA);
+      const rightB = this.projectInto(TRACK_HALF_WIDTH + 0.6, 0, az, this.projB);
+      const leftT = this.projectInto(-(TRACK_HALF_WIDTH + 0.6), 6.2, az, this.projC);
+      const rightT = this.projectInto(TRACK_HALF_WIDTH + 0.6, 6.2, az, this.projD);
       if (!leftB.visible || !rightB.visible || !leftT.visible || !rightT.visible) continue;
 
       const s = leftB.scale;
       ctx.save();
-      ctx.globalAlpha = Math.max(0.15, 1 - az / RUNNER_VISIBLE_DISTANCE);
-      ctx.fillStyle = segWorld.tileDark;
-      const pw = Math.max(2, 0.6 * s);
+      ctx.globalAlpha = Math.max(0.18, 1 - az / RUNNER_VISIBLE_DISTANCE);
+      ctx.fillStyle = palette.isTunnel ? '#1E293B' : '#334155';
+      const pw = Math.max(2, 0.36 * s);
       ctx.fillRect(leftB.sx - pw * 0.5, leftT.sy, pw, leftB.sy - leftT.sy);
       ctx.fillRect(rightB.sx - pw * 0.5, rightT.sy, pw, rightB.sy - rightT.sy);
-      // Curved top lintel bar
-      ctx.fillRect(leftT.sx - pw * 0.5, leftT.sy - pw * 0.4, rightT.sx - leftT.sx + pw, Math.max(3, 0.85 * s));
-      ctx.fillStyle = hexToRgba(segWorld.accentColor, 0.55);
-      ctx.fillRect(
-        (leftT.sx + rightT.sx) * 0.5 - 0.5 * s,
-        leftT.sy - 0.1 * s,
-        1.0 * s,
-        Math.max(1.5, 0.25 * s),
-      );
+      ctx.fillRect(leftT.sx - pw * 0.5, leftT.sy - pw * 0.4, rightT.sx - leftT.sx + pw, Math.max(3, 0.52 * s));
+      // Overhead signal light box
+      ctx.fillStyle = palette.isTunnel ? '#FEF08A' : palette.accent;
+      ctx.fillRect((leftT.sx + rightT.sx) * 0.5 - 0.6 * s, leftT.sy + 0.1 * s, 1.2 * s, Math.max(2, 0.22 * s));
       ctx.restore();
     }
   }
@@ -713,7 +845,8 @@ export class ShadowRunnerRenderer {
   private drawObstacle(
     ctx: CanvasRenderingContext2D,
     ob: RunnerObstacle,
-    world: WorldTheme,
+    palette: ZonePalette,
+    timeSec: number,
   ): void {
     const cx = laneToX(ob.lane);
     const halfW = ob.halfWidth;
@@ -722,13 +855,75 @@ export class ShadowRunnerRenderer {
     if (zFar <= zNear) return;
 
     if (ob.kind === 'abyss_gap') {
-      // Drawn cleanly inside track segment; add subtle danger ember shards at lip
       const p = this.projectInto(cx, 0.12, zNear, this.projA);
       if (p.visible) {
         const s = p.scale;
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
-        ctx.fillRect(p.sx - halfW * s, p.sy - 0.08 * s, halfW * 2 * s, Math.max(2, 0.12 * s));
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
+        ctx.fillRect(p.sx - halfW * s, p.sy - 0.08 * s, halfW * 2 * s, Math.max(2, 0.14 * s));
       }
+      return;
+    }
+
+    const fogAlpha = Math.max(0.28, 1 - ob.z / RUNNER_VISIBLE_DISTANCE);
+    ctx.save();
+    ctx.globalAlpha = fogAlpha;
+
+    // Sloped Yellow/Orange Boarding Ramp leading onto a Train Roof!
+    if (ob.kind === 'train_ramp' || ob.isRamp) {
+      const nb1 = this.projectInto(cx - halfW, 0, zNear, this.projA);
+      const nb2 = this.projectInto(cx + halfW, 0, zNear, this.projB);
+      const ft1 = this.projectInto(cx - halfW, ob.roofY, zFar, this.projC);
+      const ft2 = this.projectInto(cx + halfW, ob.roofY, zFar, this.projD);
+      const fb1 = this.projectInto(cx - halfW, 0, zFar, this.projE);
+      const fb2 = this.projectInto(cx + halfW, 0, zFar, this.projF);
+      if (nb1.visible && nb2.visible && ft1.visible && ft2.visible) {
+        // Side faces if visible
+        if (cx > this.cam.camX && fb1.visible) {
+          ctx.fillStyle = '#B45309';
+          ctx.beginPath();
+          ctx.moveTo(nb1.sx, nb1.sy);
+          ctx.lineTo(ft1.sx, ft1.sy);
+          ctx.lineTo(fb1.sx, fb1.sy);
+          ctx.closePath();
+          ctx.fill();
+        } else if (cx <= this.cam.camX && fb2.visible) {
+          ctx.fillStyle = '#B45309';
+          ctx.beginPath();
+          ctx.moveTo(nb2.sx, nb2.sy);
+          ctx.lineTo(ft2.sx, ft2.sy);
+          ctx.lineTo(fb2.sx, fb2.sy);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Sloped deck
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.moveTo(nb1.sx, nb1.sy);
+        ctx.lineTo(nb2.sx, nb2.sy);
+        ctx.lineTo(ft2.sx, ft2.sy);
+        ctx.lineTo(ft1.sx, ft1.sy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Guiding upward chevron stripes on ramp
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = Math.max(1.5, nb1.scale * 0.12);
+        for (const frac of [0.25, 0.55, 0.82]) {
+          const lz = zNear + (zFar - zNear) * frac;
+          const ly = ob.roofY * frac + 0.04;
+          const cl = this.projectInto(cx - halfW * 0.65, ly, lz, this.projE);
+          const cr = this.projectInto(cx + halfW * 0.65, ly, lz, this.projF);
+          const cm = this.projectInto(cx, ly + 0.15, lz + 0.6, this.projG);
+          if (cl.visible && cr.visible && cm.visible) {
+            ctx.beginPath();
+            ctx.moveTo(cl.sx, cl.sy);
+            ctx.lineTo(cm.sx, cm.sy);
+            ctx.lineTo(cr.sx, cr.sy);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
       return;
     }
 
@@ -736,102 +931,66 @@ export class ShadowRunnerRenderer {
     const b2 = this.projectInto(cx + halfW, ob.bottomY, zNear, this.projB);
     const t1 = this.projectInto(cx - halfW, ob.bottomY + ob.height, zNear, this.projC);
     const t2 = this.projectInto(cx + halfW, ob.bottomY + ob.height, zNear, this.projD);
-    if (!b1.visible || !b2.visible || !t1.visible || !t2.visible) return;
-
-    const fogAlpha = Math.max(0.24, 1 - ob.z / RUNNER_VISIBLE_DISTANCE);
-    ctx.save();
-    ctx.globalAlpha = fogAlpha;
-
-    // Ground contact shadow (reusing scratch points for zero-GC mobile rendering)
-    const sh1 = this.projectInto(cx - halfW * 0.96, 0.02, zNear, this.projE);
-    const sh2 = this.projectInto(cx + halfW * 0.96, 0.02, zNear, this.projF);
-    if (sh1.visible && sh2.visible) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(
-        (sh1.sx + sh2.sx) * 0.5,
-        sh1.sy + sh1.scale * 0.08,
-        Math.abs(sh2.sx - sh1.sx) * 0.52,
-        Math.max(2, sh1.scale * 0.25),
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
+    if (!b1.visible || !b2.visible || !t1.visible || !t2.visible) {
+      ctx.restore();
+      return;
     }
 
     if (ob.kind === 'low_barrier') {
-      // Jumpable spiked obsidian barricade with unmistakable warm amber top rail
+      // Classic Subway Surfers Red & White Striped Railway Sawhorse Barrier
       const s = b1.scale;
       const w = b2.sx - b1.sx;
       const h = b1.sy - t1.sy;
-      // Front face
-      ctx.fillStyle = '#251C2F';
-      ctx.fillRect(t1.sx, t1.sy, w, h);
-      // Warning chevron stripe across top
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(t1.sx, t1.sy, w, Math.max(3, h * 0.26));
-      ctx.fillStyle = '#09090F';
-      const stripes = 4;
-      for (let i = 0; i < stripes; i++) {
-        ctx.fillRect(t1.sx + (i + 0.25) * (w / stripes), t1.sy, (w / stripes) * 0.35, Math.max(3, h * 0.26));
-      }
-      // Sharp obsidian crest spikes
-      ctx.fillStyle = '#FB7185';
+      // Legs
+      ctx.fillStyle = '#334155';
+      const legW = Math.max(2, w * 0.08);
+      ctx.fillRect(t1.sx + w * 0.08, t1.sy + h * 0.45, legW, h * 0.55);
+      ctx.fillRect(t2.sx - w * 0.08 - legW, t1.sy + h * 0.45, legW, h * 0.55);
+      // Red & White striped crossbar
+      const barH = Math.max(5, h * 0.48);
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(t1.sx, t1.sy, w, barH);
+      ctx.fillStyle = '#F8FAFC';
       for (let i = 0; i < 4; i++) {
-        const sx = t1.sx + (i + 0.5) * (w / 4);
-        ctx.beginPath();
-        ctx.moveTo(sx, t1.sy - Math.max(2, 0.28 * s));
-        ctx.lineTo(sx - 0.14 * s, t1.sy);
-        ctx.lineTo(sx + 0.14 * s, t1.sy);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(t1.sx + (i * 2 + 0.35) * (w / 8), t1.sy, (w / 8) * 0.9, barH);
       }
-      ctx.strokeStyle = '#07070C';
-      ctx.lineWidth = Math.max(1.2, 0.06 * s);
-      ctx.strokeRect(t1.sx, t1.sy, w, h);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = Math.max(1.2, 0.05 * s);
+      ctx.strokeRect(t1.sx, t1.sy, w, barH);
     } else if (ob.kind === 'high_arch') {
-      // Slide-under overhead blade arch with clear dark gap below
+      // Elevated Railway Sign / Signal Board -> SLIDE UNDER
       const s = b1.scale;
       const w = b2.sx - b1.sx;
-      const beamH = Math.max(6, (b1.sy - t1.sy) * 0.58);
-      // Side support struts extending down to ground
+      const beamH = Math.max(6, (b1.sy - t1.sy) * 0.56);
       const groundL = this.projectInto(cx - halfW, 0, zNear, this.projE);
       const groundR = this.projectInto(cx + halfW, 0, zNear, this.projF);
-      ctx.fillStyle = '#181422';
+      ctx.fillStyle = '#475569';
       if (groundL.visible && groundR.visible) {
-        const postW = Math.max(3, 0.18 * s);
+        const postW = Math.max(3, 0.16 * s);
         ctx.fillRect(t1.sx, t1.sy, postW, groundL.sy - t1.sy);
         ctx.fillRect(t2.sx - postW, t2.sy, postW, groundR.sy - t2.sy);
       }
-      // Heavy overhead beam
-      ctx.fillStyle = '#2B1F38';
+      ctx.fillStyle = '#1D4ED8';
       ctx.fillRect(t1.sx, t1.sy, w, beamH);
-      // Crimson-cyan danger underline telling player to SLIDE UNDER
-      ctx.fillStyle = '#38BDF8';
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(t1.sx, t1.sy, w, Math.max(2, beamH * 0.18));
+      // Glowing cyan "SLIDE" underline bar
+      ctx.fillStyle = '#22D3EE';
       ctx.fillRect(t1.sx, t1.sy + beamH - Math.max(2, 0.16 * s), w, Math.max(2, 0.16 * s));
-      // Hanging shadow teeth
-      ctx.fillStyle = '#E2E8F0';
-      const teeth = 5;
-      for (let i = 0; i < teeth; i++) {
-        const tx = t1.sx + (i + 0.5) * (w / teeth);
-        ctx.beginPath();
-        ctx.moveTo(tx - 0.11 * s, t1.sy + beamH);
-        ctx.lineTo(tx + 0.11 * s, t1.sy + beamH);
-        ctx.lineTo(tx, t1.sy + beamH + 0.28 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (ob.kind === 'monolith') {
-      // Impassable 3D extruded crypt monolith / shadow carriage
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = Math.max(1.2, 0.05 * s);
+      ctx.strokeRect(t1.sx, t1.sy, w, beamH);
+    } else if (ob.kind === 'monolith' || ob.kind === 'train_moving') {
+      // Full 3D Extruded Subway Train Car!
+      const livery = TRAIN_LIVERIES[ob.trainVariant % TRAIN_LIVERIES.length];
       const ft1 = this.projectInto(cx - halfW, ob.bottomY + ob.height, zFar, this.projE);
       const ft2 = this.projectInto(cx + halfW, ob.bottomY + ob.height, zFar, this.projF);
       const fb1 = this.projectInto(cx - halfW, ob.bottomY, zFar, this.projG);
       const fb2 = this.projectInto(cx + halfW, ob.bottomY, zFar, this.projH);
 
-      // Top roof face
+      // Train Roof Deck (corrugated silver roof with AC unit)
       if (ft1.visible && ft2.visible) {
-        ctx.fillStyle = '#332C4A';
+        ctx.fillStyle = livery.roof;
         ctx.beginPath();
         ctx.moveTo(t1.sx, t1.sy);
         ctx.lineTo(t2.sx, t2.sy);
@@ -839,10 +998,19 @@ export class ShadowRunnerRenderer {
         ctx.lineTo(ft1.sx, ft1.sy);
         ctx.closePath();
         ctx.fill();
+
+        // Roof ridge stripes
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.lineWidth = Math.max(1, b1.scale * 0.04);
+        ctx.beginPath();
+        ctx.moveTo((t1.sx + t2.sx) * 0.5, t1.sy);
+        ctx.lineTo((ft1.sx + ft2.sx) * 0.5, ft1.sy);
+        ctx.stroke();
       }
-      // Side wall visible depending on camera offset
+
+      // Side Wall facing camera (with passenger windows & graffiti stripe)
       if (cx > this.cam.camX && ft1.visible && fb1.visible) {
-        ctx.fillStyle = '#151224';
+        ctx.fillStyle = livery.side;
         ctx.beginPath();
         ctx.moveTo(t1.sx, t1.sy);
         ctx.lineTo(ft1.sx, ft1.sy);
@@ -851,7 +1019,7 @@ export class ShadowRunnerRenderer {
         ctx.closePath();
         ctx.fill();
       } else if (cx <= this.cam.camX && ft2.visible && fb2.visible) {
-        ctx.fillStyle = '#151224';
+        ctx.fillStyle = livery.side;
         ctx.beginPath();
         ctx.moveTo(t2.sx, t2.sy);
         ctx.lineTo(ft2.sx, ft2.sy);
@@ -860,34 +1028,63 @@ export class ShadowRunnerRenderer {
         ctx.closePath();
         ctx.fill();
       }
-      // Front face with glowing shadow rune seal
+
+      // Front Cab Face
       const w = b2.sx - b1.sx;
       const h = b1.sy - t1.sy;
-      ctx.fillStyle = '#231E35';
+      ctx.fillStyle = livery.body;
       ctx.fillRect(t1.sx, t1.sy, w, h);
-      ctx.strokeStyle = hexToRgba(world.accentColor, 0.72);
-      ctx.lineWidth = Math.max(1.2, b1.scale * 0.08);
-      ctx.strokeRect(t1.sx + w * 0.08, t1.sy + h * 0.06, w * 0.84, h * 0.88);
-      // Glowing eye/crest rune on front
-      const midX = (t1.sx + t2.sx) * 0.5;
-      const midY = t1.sy + h * 0.38;
-      ctx.fillStyle = '#A78BFA';
-      ctx.beginPath();
-      ctx.moveTo(midX, midY - h * 0.14);
-      ctx.lineTo(midX + w * 0.16, midY);
-      ctx.lineTo(midX, midY + h * 0.14);
-      ctx.lineTo(midX - w * 0.16, midY);
-      ctx.closePath();
-      ctx.fill();
+
+      // Livery accent stripe
+      ctx.fillStyle = livery.stripe;
+      ctx.fillRect(t1.sx, t1.sy + h * 0.52, w, Math.max(2, h * 0.14));
+
+      // Cab Windshield
+      ctx.fillStyle = livery.cab;
+      ctx.fillRect(t1.sx + w * 0.12, t1.sy + h * 0.16, w * 0.76, h * 0.3);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+      ctx.fillRect(t1.sx + w * 0.16, t1.sy + h * 0.19, w * 0.28, h * 0.22);
+
+      // Destination LED board
+      ctx.fillStyle = ob.kind === 'train_moving' ? '#FACC15' : '#38BDF8';
+      ctx.fillRect(t1.sx + w * 0.26, t1.sy + h * 0.05, w * 0.48, Math.max(2, h * 0.07));
+
+      // Twin Headlights (blazing bright on moving express trains!)
+      const isMoving = ob.kind === 'train_moving';
+      const hlPulse = isMoving ? 0.85 + Math.sin(timeSec * 14) * 0.15 : 0.45;
+      const hlR = Math.max(2.2, w * 0.085);
+      for (const lxFrac of [0.24, 0.76]) {
+        const hx = t1.sx + w * lxFrac;
+        const hy = t1.sy + h * 0.78;
+        if (isMoving) {
+          const glow = ctx.createRadialGradient(hx, hy, hlR * 0.2, hx, hy, hlR * 3.8);
+          glow.addColorStop(0, `rgba(254, 249, 195, ${0.9 * hlPulse})`);
+          glow.addColorStop(1, 'rgba(254, 249, 195, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(hx, hy, hlR * 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = isMoving ? '#FEF9C3' : '#CBD5E1';
+        ctx.beginPath();
+        ctx.arc(hx, hy, hlR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cowcatcher / lower bumper
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(t1.sx, b1.sy - h * 0.1, w, h * 0.1);
+      ctx.strokeStyle = '#090D16';
+      ctx.lineWidth = Math.max(1.2, b1.scale * 0.05);
+      ctx.strokeRect(t1.sx, t1.sy, w, h);
     } else if (ob.kind === 'wraith_saw') {
-      // Spinning cursed sawblade
       const midX = (b1.sx + b2.sx) * 0.5;
       const r = Math.max(6, 0.78 * b1.scale);
       const midY = b1.sy - r * 0.85;
       ctx.save();
       ctx.translate(midX, midY);
       ctx.rotate(ob.animPhase);
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = '#64748B';
       ctx.beginPath();
       const spikes = 10;
       for (let i = 0; i < spikes * 2; i++) {
@@ -898,10 +1095,10 @@ export class ShadowRunnerRenderer {
       }
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#FB7185';
+      ctx.strokeStyle = '#EF4444';
       ctx.lineWidth = Math.max(1.2, r * 0.12);
       ctx.stroke();
-      ctx.fillStyle = '#F43F5E';
+      ctx.fillStyle = '#FACC15';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
       ctx.fill();
@@ -909,44 +1106,71 @@ export class ShadowRunnerRenderer {
     }
 
     ctx.restore();
+    void palette;
   }
 
-  private drawEmber(ctx: CanvasRenderingContext2D, em: RunnerEmber, timeSec: number): void {
-    const bobY = em.y + Math.sin(em.animPhase + timeSec * 1.4) * 0.18;
+  private drawCoinOrKey(ctx: CanvasRenderingContext2D, em: RunnerEmber, timeSec: number): void {
+    const bobY = em.y + Math.sin(em.animPhase + timeSec * 1.4) * 0.16;
     const p = this.projectInto(em.x, bobY, em.z, this.projA);
     if (!p.visible) return;
     const s = p.scale;
-    const r = Math.max(3, (em.isRelic ? 0.52 : 0.34) * s);
+    const r = Math.max(3.5, (em.isKey ? 0.48 : em.isRelic ? 0.44 : 0.34) * s);
 
-    // Ground glow dot for crisp lane depth reading
-    const gp = this.projectInto(em.x, 0.04, em.z, this.projB);
-    if (gp.visible) {
-      ctx.fillStyle = hexToRgba(em.isRelic ? '#38BDF8' : '#FBBF24', 0.28);
+    if (em.isKey) {
+      // Glowing Cyan Subway Key!
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.32)';
       ctx.beginPath();
-      ctx.ellipse(gp.sx, gp.sy, r * 1.15, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.arc(p.sx, p.sy, r * 1.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#22D3EE';
+      ctx.fillStyle = '#67E8F9';
+      ctx.lineWidth = Math.max(2, r * 0.28);
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy - r * 0.45, r * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillRect(p.sx - r * 0.14, p.sy - r * 0.05, r * 0.28, r * 1.05);
+      ctx.fillRect(p.sx + r * 0.12, p.sy + r * 0.55, r * 0.38, r * 0.22);
+      ctx.fillRect(p.sx + r * 0.12, p.sy + r * 0.2, r * 0.28, r * 0.2);
+      return;
     }
 
-    // Glowing halo
-    ctx.fillStyle = hexToRgba(em.isRelic ? '#38BDF8' : '#F59E0B', 0.28);
+    if (em.isRelic) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, r * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      const spinW = Math.max(0.35, Math.abs(Math.cos(em.animPhase * 1.2)));
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy - r * 1.15);
+      ctx.lineTo(p.sx + r * 0.85 * spinW, p.sy);
+      ctx.lineTo(p.sx, p.sy + r * 1.15);
+      ctx.lineTo(p.sx - r * 0.85 * spinW, p.sy);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+
+    // Classic Spinning Golden Subway Coin
+    const spinW = Math.max(0.28, Math.abs(Math.cos(em.animPhase * 1.3)));
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
     ctx.beginPath();
-    ctx.arc(p.sx, p.sy, r * 1.75, 0, Math.PI * 2);
+    ctx.arc(p.sx, p.sy, r * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
-    // Faceted ember / shard diamond
-    const spinW = Math.max(0.35, Math.abs(Math.cos(em.animPhase * 1.2)));
-    ctx.fillStyle = em.isRelic ? '#38BDF8' : '#FBBF24';
+    ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.moveTo(p.sx, p.sy - r * 1.15);
-    ctx.lineTo(p.sx + r * 0.85 * spinW, p.sy);
-    ctx.lineTo(p.sx, p.sy + r * 1.15);
-    ctx.lineTo(p.sx - r * 0.85 * spinW, p.sy);
-    ctx.closePath();
+    ctx.ellipse(p.sx, p.sy, r * spinW, r, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = em.isRelic ? '#E0F2FE' : '#FEF3C7';
+    ctx.fillStyle = '#FACC15';
     ctx.beginPath();
-    ctx.arc(p.sx, p.sy - r * 0.15, r * 0.36, 0, Math.PI * 2);
+    ctx.ellipse(p.sx, p.sy, r * 0.78 * spinW, r * 0.78, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.ellipse(p.sx - r * 0.15 * spinW, p.sy - r * 0.22, r * 0.28 * spinW, r * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -954,24 +1178,68 @@ export class ShadowRunnerRenderer {
     const bobY = pu.y + Math.sin(pu.animPhase + timeSec * 1.8) * 0.24;
     const p = this.projectInto(laneToX(pu.lane), bobY, pu.z, this.projA);
     if (!p.visible) return;
-    const r = Math.max(6, 0.62 * p.scale);
-    const color =
-      pu.kind === 'magnet' ? '#FB923C' : pu.kind === 'shield' ? '#FBBF24' : '#38BDF8';
+    const r = Math.max(7, 0.65 * p.scale);
+    const colorMap: Record<RunnerPowerup['kind'], string> = {
+      magnet: '#EF4444',
+      jetpack: '#F97316',
+      sneakers: '#22C55E',
+      multiplier: '#EC4899',
+      hoverboard: '#22D3EE',
+      shield: '#FBBF24',
+      dash: '#38BDF8',
+    };
+    const color = colorMap[pu.kind] ?? '#FBBF24';
 
-    // Halo ring
-    ctx.strokeStyle = hexToRgba(color, 0.85);
-    ctx.lineWidth = Math.max(1.5, r * 0.16);
+    ctx.strokeStyle = hexToRgba(color, 0.9);
+    ctx.lineWidth = Math.max(1.8, r * 0.16);
     ctx.beginPath();
-    ctx.arc(p.sx, p.sy, r * (1.2 + Math.sin(timeSec * 6) * 0.1), 0, Math.PI * 2);
+    ctx.arc(p.sx, p.sy, r * (1.22 + Math.sin(timeSec * 6) * 0.1), 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#0D0E18';
+    ctx.fillStyle = '#0F172A';
     ctx.beginPath();
     ctx.arc(p.sx, p.sy, r * 0.88, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = color;
-    if (pu.kind === 'shield') {
+    if (pu.kind === 'jetpack') {
+      ctx.fillRect(p.sx - r * 0.42, p.sy - r * 0.45, r * 0.32, r * 0.72);
+      ctx.fillRect(p.sx + r * 0.1, p.sy - r * 0.45, r * 0.32, r * 0.72);
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(p.sx - r * 0.4, p.sy + r * 0.28);
+      ctx.lineTo(p.sx - r * 0.26, p.sy + r * 0.65);
+      ctx.lineTo(p.sx - r * 0.12, p.sy + r * 0.28);
+      ctx.moveTo(p.sx + r * 0.12, p.sy + r * 0.28);
+      ctx.lineTo(p.sx + r * 0.26, p.sy + r * 0.65);
+      ctx.lineTo(p.sx + r * 0.4, p.sy + r * 0.28);
+      ctx.fill();
+    } else if (pu.kind === 'sneakers') {
+      ctx.fillRect(p.sx - r * 0.45, p.sy + r * 0.08, r * 0.9, r * 0.32);
+      ctx.fillRect(p.sx - r * 0.45, p.sy - r * 0.38, r * 0.45, r * 0.52);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(p.sx - r * 0.45, p.sy + r * 0.28, r * 0.9, r * 0.14);
+    } else if (pu.kind === 'multiplier') {
+      ctx.font = `900 ${Math.max(9, Math.round(r * 0.85))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('2X', p.sx, p.sy + 1);
+    } else if (pu.kind === 'hoverboard') {
+      ctx.save();
+      ctx.translate(p.sx, p.sy);
+      ctx.rotate(-0.35);
+      ctx.fillRect(-r * 0.58, -r * 0.18, r * 1.16, r * 0.36);
+      ctx.restore();
+    } else if (pu.kind === 'magnet') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2, r * 0.26);
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy - r * 0.05, r * 0.36, 0, Math.PI, false);
+      ctx.stroke();
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(p.sx - r * 0.49, p.sy - r * 0.44, r * 0.26, r * 0.36);
+      ctx.fillRect(p.sx + r * 0.23, p.sy - r * 0.44, r * 0.26, r * 0.36);
+    } else {
       ctx.beginPath();
       ctx.moveTo(p.sx, p.sy - r * 0.56);
       ctx.lineTo(p.sx + r * 0.45, p.sy - r * 0.22);
@@ -981,25 +1249,6 @@ export class ShadowRunnerRenderer {
       ctx.lineTo(p.sx - r * 0.45, p.sy - r * 0.22);
       ctx.closePath();
       ctx.fill();
-    } else if (pu.kind === 'dash') {
-      ctx.beginPath();
-      ctx.moveTo(p.sx + r * 0.16, p.sy - r * 0.58);
-      ctx.lineTo(p.sx - r * 0.35, p.sy + r * 0.08);
-      ctx.lineTo(p.sx + r * 0.02, p.sy + r * 0.08);
-      ctx.lineTo(p.sx - r * 0.14, p.sy + r * 0.58);
-      ctx.lineTo(p.sx + r * 0.38, p.sy - r * 0.08);
-      ctx.lineTo(p.sx, p.sy - r * 0.08);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      // Magnet U silhouette
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(2, r * 0.26);
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy - r * 0.05, r * 0.36, 0, Math.PI, false);
-      ctx.stroke();
-      ctx.fillRect(p.sx - r * 0.49, p.sy - r * 0.44, r * 0.26, r * 0.4);
-      ctx.fillRect(p.sx + r * 0.23, p.sy - r * 0.44, r * 0.26, r * 0.4);
     }
   }
 
@@ -1008,7 +1257,7 @@ export class ShadowRunnerRenderer {
     if (!p.visible) return;
     const alpha = Math.max(0, pt.life / pt.maxLife);
     const radius = Math.max(1.5, pt.size * (p.scale / 52) * alpha);
-    ctx.fillStyle = hexToRgba(pt.color, alpha * (pt.glow ? 0.92 : 0.7));
+    ctx.fillStyle = hexToRgba(pt.color, alpha * (pt.glow ? 0.92 : 0.72));
     ctx.beginPath();
     ctx.arc(p.sx, p.sy, radius, 0, Math.PI * 2);
     ctx.fill();
@@ -1021,19 +1270,24 @@ export class ShadowRunnerRenderer {
     timeSec: number,
   ): void {
     const p = state.player;
-    const groundPt = this.projectInto(p.x, 0.02, 0, this.projB);
+    const shadowFloorY = Math.max(0, p.groundY) + 0.02;
+    const groundPt = this.projectInto(p.x, shadowFloorY, 0, this.projB);
     const bodyPt = this.projectInto(p.x, p.y, 0, this.projA);
     if (!bodyPt.visible) return;
 
     const s = bodyPt.scale;
     const sliding = p.slideTimer > 0;
+    const onBoard = p.hoverboardTimer > 0;
+    const flying = p.jetpackTimer > 0;
+    const hasSneakers = p.sneakersTimer > 0;
     const stride = Math.sin(p.stridePhase);
-    const bob = p.onGround && !sliding ? Math.abs(Math.cos(p.stridePhase)) * 0.14 * s : 0;
+    const bob = p.onGround && !sliding && !onBoard && !flying ? Math.abs(Math.cos(p.stridePhase)) * 0.14 * s : 0;
 
-    // Grounded contact shadow shrinking with jump altitude
+    // Contact shadow on track or train roof
     if (groundPt.visible) {
-      const shScale = Math.max(0.35, 1 - p.y * 0.18);
-      ctx.fillStyle = `rgba(0, 0, 0, ${0.52 * shScale})`;
+      const altAboveFloor = Math.max(0, p.y - shadowFloorY);
+      const shScale = Math.max(0.28, 1 - altAboveFloor * 0.16);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.48 * shScale})`;
       ctx.beginPath();
       ctx.ellipse(
         groundPt.sx,
@@ -1047,21 +1301,9 @@ export class ShadowRunnerRenderer {
       ctx.fill();
     }
 
-    // Active Dash cyan phantom afterimage
-    if (p.dashTimer > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = '#38BDF8';
-      ctx.beginPath();
-      ctx.ellipse(bodyPt.sx - p.vx * 2, bodyPt.sy - 0.95 * s, 0.58 * s, 0.95 * s, p.rollAngle, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Active Magnet amber aura rings
     if (p.magnetTimer > 0) {
       ctx.save();
-      ctx.strokeStyle = hexToRgba('#FB923C', 0.45 + Math.sin(timeSec * 10) * 0.2);
+      ctx.strokeStyle = hexToRgba('#EF4444', 0.55 + Math.sin(timeSec * 10) * 0.2);
       ctx.lineWidth = Math.max(1.5, 0.08 * s);
       ctx.beginPath();
       ctx.ellipse(bodyPt.sx, bodyPt.sy - 0.9 * s, 1.05 * s, 0.4 * s, 0, 0, Math.PI * 2);
@@ -1078,108 +1320,109 @@ export class ShadowRunnerRenderer {
       ctx.globalAlpha = 0.6;
     }
 
-    const hScale = sliding ? 0.52 : 1.0;
+    const hScale = sliding ? 0.54 : 1.0;
 
-    // Legs synced to stride distance
-    if (!sliding) {
-      const legL = stride * 0.22 * s;
-      const legR = -stride * 0.22 * s;
-      ctx.fillStyle = skin.cloakShade;
-      ctx.fillRect(-0.3 * s, -0.58 * s + legL, 0.22 * s, 0.58 * s);
-      ctx.fillRect(0.08 * s, -0.58 * s + legR, 0.22 * s, 0.58 * s);
-      // Boots
-      ctx.fillStyle = '#0B0D14';
-      ctx.fillRect(-0.32 * s, -0.14 * s + legL, 0.26 * s, 0.16 * s);
-      ctx.fillRect(0.06 * s, -0.14 * s + legR, 0.26 * s, 0.16 * s);
+    // Hoverboard deck under hero's feet!
+    if (onBoard) {
+      const board = HOVERBOARD_BY_ID[p.boardId] ?? HOVERBOARD_BY_ID.classic;
+      ctx.save();
+      ctx.fillStyle = hexToRgba(board.glowColor, 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, -0.05 * s, 0.78 * s, 0.28 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = board.deckColor;
+      ctx.strokeStyle = board.trimColor;
+      ctx.lineWidth = Math.max(1.6, 0.08 * s);
+      ctx.beginPath();
+      ctx.ellipse(0, -0.1 * s, 0.65 * s, 0.22 * s, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Main Cloak Silhouette (back view)
+    // Jetpack Twin Rockets strapped to back!
+    if (flying) {
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(-0.46 * s, -1.35 * s, 0.22 * s, 0.75 * s);
+      ctx.fillRect(0.24 * s, -1.35 * s, 0.22 * s, 0.75 * s);
+      ctx.fillStyle = '#F97316';
+      ctx.fillRect(-0.46 * s, -1.35 * s, 0.22 * s, 0.22 * s);
+      ctx.fillRect(0.24 * s, -1.35 * s, 0.22 * s, 0.22 * s);
+      // Roaring exhaust flames
+      const flameLen = (0.45 + Math.sin(timeSec * 40) * 0.14) * s;
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(-0.44 * s, -0.6 * s);
+      ctx.lineTo(-0.35 * s, -0.6 * s + flameLen);
+      ctx.lineTo(-0.26 * s, -0.6 * s);
+      ctx.moveTo(0.26 * s, -0.6 * s);
+      ctx.lineTo(0.35 * s, -0.6 * s + flameLen);
+      ctx.lineTo(0.44 * s, -0.6 * s);
+      ctx.fill();
+    }
+
+    // Legs & Sneakers (or Super Sneakers!)
+    if (!sliding) {
+      const legL = onBoard || flying ? 0 : stride * 0.24 * s;
+      const legR = onBoard || flying ? 0 : -stride * 0.24 * s;
+      ctx.fillStyle = skin.cloakShade;
+      ctx.fillRect(-0.3 * s, -0.64 * s + legL, 0.22 * s, 0.56 * s);
+      ctx.fillRect(0.08 * s, -0.64 * s + legR, 0.22 * s, 0.56 * s);
+
+      const shoeScale = hasSneakers ? 1.45 : 1.0;
+      ctx.fillStyle = hasSneakers ? '#22C55E' : '#F8FAFC';
+      ctx.fillRect(-0.33 * s, -0.18 * s + legL, 0.28 * s * shoeScale, 0.18 * s * shoeScale);
+      ctx.fillRect(0.05 * s, -0.18 * s + legR, 0.28 * s * shoeScale, 0.18 * s * shoeScale);
+    }
+
+    // Hoodie / Street Jacket Torso
     ctx.fillStyle = skin.cloakColor;
     ctx.strokeStyle = '#070910';
     ctx.lineWidth = Math.max(1.4, 0.06 * s);
     ctx.beginPath();
-    ctx.moveTo(-0.42 * s, -1.45 * hScale * s);
-    ctx.lineTo(0.42 * s, -1.45 * hScale * s);
-    ctx.lineTo((0.56 + stride * 0.06) * s, -0.32 * hScale * s);
-    ctx.lineTo((-0.56 + stride * 0.06) * s, -0.32 * hScale * s);
+    ctx.moveTo(-0.4 * s, -1.45 * hScale * s);
+    ctx.lineTo(0.4 * s, -1.45 * hScale * s);
+    ctx.lineTo(0.48 * s, -0.52 * hScale * s);
+    ctx.lineTo(-0.48 * s, -0.52 * hScale * s);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Inner Tunic Fold Highlight
-    ctx.fillStyle = skin.tunicColor;
-    ctx.beginPath();
-    ctx.moveTo(-0.22 * s, -1.38 * hScale * s);
-    ctx.lineTo(0.22 * s, -1.38 * hScale * s);
-    ctx.lineTo(0.28 * s, -0.45 * hScale * s);
-    ctx.lineTo(-0.28 * s, -0.45 * hScale * s);
-    ctx.closePath();
-    ctx.fill();
-
-    // Flowing Animated Scarf Ribbon
-    const wave = Math.sin(p.stridePhase * 1.4 + timeSec * 5) * 0.22 * s;
-    ctx.fillStyle = skin.scarfColor;
-    ctx.beginPath();
-    ctx.moveTo(-0.26 * s, -1.42 * hScale * s);
-    ctx.lineTo(0.26 * s, -1.42 * hScale * s);
-    ctx.quadraticCurveTo(0.32 * s + wave, -0.95 * hScale * s, 0.14 * s + wave * 1.5, -0.58 * hScale * s);
-    ctx.lineTo(-0.18 * s + wave * 1.2, -0.62 * hScale * s);
-    ctx.closePath();
-    ctx.fill();
-
-    // Hip Lantern Glow
-    const lanX = 0.44 * s;
-    const lanY = -0.82 * hScale * s;
-    const lanHalo = ctx.createRadialGradient(lanX, lanY, 0, lanX, lanY, 0.72 * s);
-    lanHalo.addColorStop(0, hexToRgba(skin.lanternColor, 0.75));
-    lanHalo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = lanHalo;
-    ctx.beginPath();
-    ctx.arc(lanX, lanY, 0.72 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FEF3C7';
-    ctx.beginPath();
-    ctx.arc(lanX, lanY, Math.max(2, 0.12 * s), 0, Math.PI * 2);
-    ctx.fill();
-
-    // Hood / Helmet matching selected skin crestStyle
-    const headY = -1.68 * hScale * s;
-    ctx.fillStyle = skin.cloakShade;
-    ctx.beginPath();
-    ctx.arc(0, headY, 0.34 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    if (skin.crestStyle === 'ronin_hat') {
-      ctx.fillStyle = skin.cloakColor;
-      ctx.beginPath();
-      ctx.moveTo(0, headY - 0.38 * s);
-      ctx.lineTo(-0.62 * s, headY - 0.04 * s);
-      ctx.lineTo(0.62 * s, headY - 0.04 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (skin.crestStyle === 'horned_helm' || skin.crestStyle === 'void_crown') {
-      ctx.fillStyle = skin.scarfColor;
-      ctx.beginPath();
-      ctx.moveTo(-0.22 * s, headY - 0.2 * s);
-      ctx.lineTo(-0.38 * s, headY - 0.56 * s);
-      ctx.lineTo(-0.08 * s, headY - 0.3 * s);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(0.22 * s, headY - 0.2 * s);
-      ctx.lineTo(0.38 * s, headY - 0.56 * s);
-      ctx.lineTo(0.08 * s, headY - 0.3 * s);
-      ctx.fill();
-    } else if (skin.crestStyle === 'halo_crown') {
-      ctx.strokeStyle = skin.scarfColor;
-      ctx.lineWidth = Math.max(1.5, 0.07 * s);
-      ctx.beginPath();
-      ctx.ellipse(0, headY - 0.38 * s, 0.42 * s, 0.1 * s, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    // Pumping Arms
+    if (!sliding) {
+      const armSwing = stride * 0.26 * s;
+      ctx.fillStyle = skin.tunicColor;
+      ctx.fillRect(-0.56 * s, -1.36 * s - armSwing, 0.18 * s, 0.55 * s);
+      ctx.fillRect(0.38 * s, -1.36 * s + armSwing, 0.18 * s, 0.55 * s);
     }
 
-    // Active Shadow Shield Dome
+    // Flowing Scarf / Backpack Accent
+    const wave = Math.sin(p.stridePhase * 1.4 + timeSec * 5) * 0.2 * s;
+    ctx.fillStyle = skin.scarfColor;
+    ctx.beginPath();
+    ctx.moveTo(-0.24 * s, -1.42 * hScale * s);
+    ctx.lineTo(0.24 * s, -1.42 * hScale * s);
+    ctx.quadraticCurveTo(0.3 * s + wave, -0.95 * hScale * s, 0.14 * s + wave * 1.4, -0.62 * hScale * s);
+    ctx.lineTo(-0.18 * s + wave * 1.2, -0.64 * hScale * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head + Subway Surfer Cap / Crest
+    const headY = -1.68 * hScale * s;
+    ctx.fillStyle = '#FDBA74';
+    ctx.beginPath();
+    ctx.arc(0, headY, 0.32 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stylized Cap / Hood matching skin
+    ctx.fillStyle = skin.scarfColor;
+    ctx.beginPath();
+    ctx.arc(0, headY - 0.06 * s, 0.34 * s, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-0.34 * s, headY - 0.1 * s, 0.68 * s, 0.12 * s);
+
     if (p.shieldActive) {
       ctx.strokeStyle = hexToRgba('#FBBF24', 0.85);
       ctx.fillStyle = hexToRgba('#FBBF24', 0.12);
@@ -1193,55 +1436,102 @@ export class ShadowRunnerRenderer {
     ctx.restore();
   }
 
-  private drawShadowCopy(
+  private drawInspectorAndDog(
     ctx: CanvasRenderingContext2D,
     state: RunnerState,
-    shadowZ: number,
+    guardZ: number,
     timeSec: number,
   ): void {
-    const p = this.projectInto(state.player.x * 0.96, 0, shadowZ, this.projA);
+    const p = this.projectInto(state.player.x * 0.94, 0, guardZ, this.projA);
     if (!p.visible) return;
     const s = p.scale;
-    const alpha = Math.min(0.92, 0.32 + state.player.shadowProximity * 0.62);
-    const sway = Math.sin(timeSec * 8) * 0.08 * s;
+    const alpha = Math.min(0.96, 0.42 + state.player.shadowProximity * 0.54);
+    const runSwing = Math.sin(timeSec * 18) * 0.2 * s;
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    // Smoky silhouette looming behind player
-    const grad = ctx.createRadialGradient(p.sx, p.sy - 1.1 * s, 0.1 * s, p.sx, p.sy - 1.0 * s, 1.3 * s);
-    grad.addColorStop(0, '#0B0414');
-    grad.addColorStop(0.6, 'rgba(26, 8, 42, 0.72)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
+
+    // 1. Railway Inspector Guard (Blue uniform + peaked cap + baton)
+    ctx.fillStyle = '#1E3A8A';
+    ctx.fillRect(p.sx - 0.45 * s, p.sy - 1.65 * s, 0.9 * s, 1.1 * s);
+    // Legs
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(p.sx - 0.34 * s, p.sy - 0.6 * s + runSwing, 0.24 * s, 0.6 * s);
+    ctx.fillRect(p.sx + 0.1 * s, p.sy - 0.6 * s - runSwing, 0.24 * s, 0.6 * s);
+    // Head + Guard Cap
+    ctx.fillStyle = '#FED7AA';
     ctx.beginPath();
-    ctx.ellipse(p.sx + sway, p.sy - 1.05 * s, 1.0 * s, 1.38 * s, 0, 0, Math.PI * 2);
+    ctx.arc(p.sx, p.sy - 1.9 * s, 0.32 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1E40AF';
+    ctx.fillRect(p.sx - 0.38 * s, p.sy - 2.24 * s, 0.76 * s, 0.28 * s);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(p.sx - 0.08 * s, p.sy - 2.18 * s, 0.16 * s, 0.12 * s);
+    // Flashlight / Whistle wave
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(p.sx + 0.58 * s, p.sy - 1.25 * s - runSwing, 0.15 * s, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing menacing Shadow Copy eyes
-    ctx.fillStyle = '#FB7185';
+    // 2. Guard Dog bounding beside Inspector!
+    const dogX = p.sx + 0.88 * s;
+    const dogHop = Math.abs(Math.cos(timeSec * 16)) * 0.16 * s;
+    const dogY = p.sy - dogHop;
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(dogX - 0.32 * s, dogY - 0.62 * s, 0.64 * s, 0.38 * s);
     ctx.beginPath();
-    ctx.ellipse(p.sx - 0.2 * s + sway, p.sy - 1.62 * s, 0.1 * s, 0.06 * s, 0.2, 0, Math.PI * 2);
-    ctx.ellipse(p.sx + 0.2 * s + sway, p.sy - 1.62 * s, 0.1 * s, 0.06 * s, -0.2, 0, Math.PI * 2);
+    ctx.arc(dogX + 0.24 * s, dogY - 0.74 * s, 0.22 * s, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(dogX - 0.28 * s, dogY - 0.28 * s, 0.14 * s, 0.28 * s);
+    ctx.fillRect(dogX + 0.14 * s, dogY - 0.28 * s, 0.14 * s, 0.28 * s);
+
     ctx.restore();
   }
 
   private drawAtmosphericOverlays(
     ctx: CanvasRenderingContext2D,
     state: RunnerState,
-    world: WorldTheme,
+    palette: ZonePalette,
     width: number,
     height: number,
     timeSec: number,
   ): void {
-    // Crisp radial speed lines at high velocity or during Dash
+    // Zone Transition Banner
+    if (state.phase === 'playing' && state.realmBannerTimer > 0) {
+      const alpha = Math.min(1, state.realmBannerTimer * 1.4);
+      const zoneName = SUBWAY_ZONE_NAMES[state.realmBannerWorldId]?.en ?? 'Metro Central';
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      const bw = Math.min(280, width * 0.72);
+      const bx = (width - bw) * 0.5;
+      const by = height * 0.16;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 42, 12);
+      ctx.fill();
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = '800 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(zoneName.toUpperCase(), width * 0.5, by + 21);
+      ctx.restore();
+    }
+
+    // Radial speed lines during Jetpack / Dash / High speed
     if (state.phase === 'playing' && state.speedLinesIntensity > 0.1 && !state.reducedEffects) {
-      const alpha = state.speedLinesIntensity * 0.24;
-      ctx.strokeStyle = hexToRgba(state.player.dashTimer > 0 ? '#38BDF8' : world.particleColor, alpha);
-      ctx.lineWidth = 1.5;
+      const alpha = state.speedLinesIntensity * 0.26;
+      ctx.strokeStyle = hexToRgba(
+        state.player.jetpackTimer > 0 ? '#FDE047' : palette.accent,
+        alpha,
+      );
+      ctx.lineWidth = 1.6;
       const lines = 10;
       for (let i = 0; i < lines; i++) {
-        const ang = (i / lines) * Math.PI * 2 + (timeSec * 0.6) % (Math.PI * 2);
+        const ang = (i / lines) * Math.PI * 2 + ((timeSec * 0.6) % (Math.PI * 2));
         const r1 = Math.min(width, height) * (0.42 + ((i * 13) % 10) * 0.015);
         const r2 = Math.max(width, height) * 0.76;
         ctx.beginPath();
@@ -1251,9 +1541,10 @@ export class ShadowRunnerRenderer {
       }
     }
 
-    // Danger crimson edge vignette when Shadow Copy is right behind after a stumble
-    if (state.phase === 'playing' && state.player.shadowProximity > 0.55) {
-      const dangerAlpha = (state.player.shadowProximity - 0.55) * 0.9 * (0.78 + Math.sin(timeSec * 12) * 0.22);
+    // Danger pulse when Guard is right on your heels!
+    if (state.phase === 'playing' && state.player.shadowProximity > 0.58) {
+      const dangerAlpha =
+        (state.player.shadowProximity - 0.58) * 0.85 * (0.78 + Math.sin(timeSec * 12) * 0.22);
       const vig = ctx.createRadialGradient(
         width * 0.5,
         height * 0.55,
@@ -1263,7 +1554,7 @@ export class ShadowRunnerRenderer {
         Math.max(width, height) * 0.74,
       );
       vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, `rgba(225, 29, 72, ${Math.min(0.42, dangerAlpha)})`);
+      vig.addColorStop(1, `rgba(239, 68, 68, ${Math.min(0.42, dangerAlpha)})`);
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, width, height);
     }

@@ -1688,7 +1688,7 @@ export interface SaveData {
   trollMode?: TrollModeSaveState;
   realtyRush?: RealtyRushSaveState;
   shadowRunner?: ShadowRunnerSaveState;
-  lastSelectedHomeGame?: 'shadow' | 'troll';
+  lastSelectedHomeGame?: 'runner' | 'shadow' | 'troll';
   graphicsQuality: GraphicsQuality;
   particleDensity?: ParticleDensity;
   reducedShake: boolean;

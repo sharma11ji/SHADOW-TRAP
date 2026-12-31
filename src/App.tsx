@@ -100,8 +100,12 @@ const ShadowRunnerShell = lazy(() =>
   import('./components/runner/ShadowRunnerShell').then((m) => ({ default: m.ShadowRunnerShell })),
 );
 import type { RealtyRushSaveState } from './game/realty/types';
-import { applyRunnerRunToSave } from './game/runner/progression';
-import type { RunnerRunSummary } from './game/runner/types';
+import {
+  applyRunnerRunToSave,
+  HOVERBOARD_BY_ID,
+  sanitizeShadowRunnerSave,
+} from './game/runner/progression';
+import type { HoverboardId, RunnerRunSummary } from './game/runner/types';
 import {
   createDefaultTrollSave,
   getContinueTrollLevel,
@@ -457,10 +461,11 @@ export default function App() {
   const [activeEndingId, setActiveEndingId] = useState<EndingId | null>(null);
   const openWorldHandleRef = useRef<OpenWorldCanvasHandle | null>(null);
 
-  // Two-page home switcher + Troll Mode (Level Devil style offline notebook platformer)
-  const [selectedHomeGame, setSelectedHomeGame] = useState<HomeGameId>(() =>
-    loadSaveData().lastSelectedHomeGame === 'troll' ? 'troll' : 'shadow',
-  );
+  // Three-page home switcher (Shadow Surfers, Shadow Trap, Troll Platformer)
+  const [selectedHomeGame, setSelectedHomeGame] = useState<HomeGameId>(() => {
+    const saved = loadSaveData().lastSelectedHomeGame;
+    return saved === 'troll' ? 'troll' : saved === 'shadow' ? 'shadow' : 'runner';
+  });
   const [trollModeActive, setTrollModeActive] = useState(false);
   const [trollLaunchConfig, setTrollLaunchConfig] = useState<{
     screen: 'home' | 'select' | 'play';
@@ -469,8 +474,18 @@ export default function App() {
   const trollBackRef = useRef<(() => boolean) | null>(null);
   const [realtyRushActive, setRealtyRushActive] = useState(false);
   const realtyBackRef = useRef<(() => void) | null>(null);
-  const [shadowRunnerActive, setShadowRunnerActive] = useState<boolean>(
-    () => bootConfig.shadowRunner,
+  const [shadowRunnerActive, setShadowRunnerActive] = useState<boolean>(() => {
+    if (bootConfig.shadowRunner) return true;
+    const explicitOther =
+      bootConfig.openWorld ||
+      bootConfig.dungeonId !== null ||
+      bootConfig.level !== null ||
+      bootConfig.mode !== 'campaign' ||
+      bootConfig.autostart;
+    return !explicitOther;
+  });
+  const [runnerAutostart, setRunnerAutostart] = useState<boolean>(
+    () => bootConfig.shadowRunner && bootConfig.autostart,
   );
   const runnerBackRef = useRef<(() => boolean) | null>(null);
 
@@ -1848,11 +1863,12 @@ export default function App() {
     setSave(nextSave);
   }, []);
 
-  const handleOpenShadowRunner = useCallback(() => {
+  const handleOpenShadowRunner = useCallback((immediateStart = false) => {
     soundEngine.unlock();
     setShowModesDrawer(false);
     setShowModesModal(false);
     setPhase('title');
+    setRunnerAutostart(immediateStart);
     setShadowRunnerActive(true);
   }, []);
 
@@ -1882,6 +1898,71 @@ export default function App() {
     if (accountRef.current && navigator.onLine) {
       uploadCloudSaveToFirestore(res.nextSave).catch(() => {});
     }
+  }, []);
+
+  const handleRunnerSelectOrBuyBoard = useCallback((boardId: HoverboardId) => {
+    const prev = saveRef.current;
+    const rs = sanitizeShadowRunnerSave(prev.shadowRunner);
+    const board = HOVERBOARD_BY_ID[boardId];
+    if (!board) return;
+
+    const alreadyOwned = rs.unlockedBoards.includes(boardId);
+    if (!alreadyOwned && prev.totalCoins < board.cost) return;
+
+    const nextSave: SaveData = {
+      ...prev,
+      totalCoins: alreadyOwned ? prev.totalCoins : prev.totalCoins - board.cost,
+      shadowRunner: {
+        ...rs,
+        selectedBoard: boardId,
+        unlockedBoards: alreadyOwned ? rs.unlockedBoards : [...rs.unlockedBoards, boardId],
+      },
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    persistSaveData(nextSave);
+    if (accountRef.current && navigator.onLine) {
+      uploadCloudSaveToFirestore(nextSave).catch(() => {});
+    }
+  }, []);
+
+  const handleRunnerBuyHoverboardCharge = useCallback(() => {
+    const prev = saveRef.current;
+    if (prev.totalCoins < 60) return;
+    const rs = sanitizeShadowRunnerSave(prev.shadowRunner);
+    const nextSave: SaveData = {
+      ...prev,
+      totalCoins: prev.totalCoins - 60,
+      shadowRunner: {
+        ...rs,
+        hoverboards: rs.hoverboards + 1,
+      },
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    persistSaveData(nextSave);
+    if (accountRef.current && navigator.onLine) {
+      uploadCloudSaveToFirestore(nextSave).catch(() => {});
+    }
+  }, []);
+
+  const handleRunnerSpendRevive = useCallback((method: 'key' | 'coins', cost: number) => {
+    const prev = saveRef.current;
+    const rs = sanitizeShadowRunnerSave(prev.shadowRunner);
+    const nextSave: SaveData = {
+      ...prev,
+      totalCoins: method === 'coins' ? Math.max(0, prev.totalCoins - cost) : prev.totalCoins,
+      shadowRunner: {
+        ...rs,
+        keys: method === 'key' ? Math.max(0, rs.keys - cost) : rs.keys,
+      },
+      lastSavedAt: new Date().toISOString(),
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    persistSaveData(nextSave);
   }, []);
 
   const handleUpdateTrollTouchSettings = useCallback((touchSettings: TrollTouchSettings) => {
@@ -2587,17 +2668,23 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Shadow Run 3D-style Mobile Endless Runner (Portrait-First) */}
+      {/* Shadow Surfers 3D Endless Runner (Subway Surfers Style) */}
       {shadowRunnerActive && (
-        <Suspense fallback={<div className="fixed inset-0 bg-[#09090F]" />}>
+        <Suspense fallback={<div className="fixed inset-0 bg-[#0F172A]" />}>
           <ShadowRunnerShell
             save={save}
-            autostart={bootConfig.shadowRunner && bootConfig.autostart}
+            autostart={runnerAutostart || (bootConfig.shadowRunner && bootConfig.autostart)}
             backHandlerRef={runnerBackRef}
             onToggleMute={handleToggleSound}
             onSelectOrBuySkin={handleRunnerSelectOrBuySkin}
+            onSelectOrBuyBoard={handleRunnerSelectOrBuyBoard}
+            onBuyHoverboardCharge={handleRunnerBuyHoverboardCharge}
+            onSpendRevive={handleRunnerSpendRevive}
             onRunFinished={handleRunnerRunFinished}
-            onExit={() => setShadowRunnerActive(false)}
+            onExit={() => {
+              setRunnerAutostart(false);
+              setShadowRunnerActive(false);
+            }}
           />
         </Suspense>
       )}
@@ -2625,13 +2712,15 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Two-Page Game Switcher Home Screen */}
+      {/* Three-Page Game Switcher Home Screen */}
       {!shadowRunnerActive && !realtyRushActive && !trollModeActive && !openWorldActive && phase === 'title' && (
         <TitleScreen
           save={save}
           selectedGame={selectedHomeGame}
           switcherEnabled={!anyOverlayModalOpen && !showModesDrawer && !showPWAInstallGuide}
           onSelectGame={handleSelectHomeGame}
+          onRunnerPlay={() => handleOpenShadowRunner(true)}
+          onRunnerMenu={() => handleOpenShadowRunner(false)}
           onPlay={() => setShowLevelsModal(true)}
           onContinue={handleStartFromTitle}
           onOpenModes={() => setShowModesDrawer(true)}
@@ -2656,7 +2745,7 @@ export default function App() {
           language={save.language}
           endlessBestScore={save.endlessBestScore ?? 0}
           shadowRunnerBestScore={save.shadowRunner?.bestScore ?? 0}
-          onOpenShadowRunner={handleOpenShadowRunner}
+          onOpenShadowRunner={() => handleOpenShadowRunner(false)}
           onEnterOpenWorld={() => {
             setShowModesDrawer(false);
             handleEnterOpenWorld();

@@ -2,7 +2,7 @@ import React from 'react';
 import { Grid, Play, RotateCw, Settings, ShoppingBag, User } from 'lucide-react';
 
 export interface GameHomeLayoutTheme {
-  id: 'shadow' | 'troll';
+  id: 'runner' | 'shadow' | 'troll';
   ariaLabel: string;
   rootClassName: string;
   backdrop: React.ReactNode;

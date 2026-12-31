@@ -65,13 +65,13 @@ export const ModesDrawer: React.FC<ModesDrawerProps> = ({
           {
             id: 'shadow_runner',
             testId: 'drawer-shadow-runner',
-            label: hi ? 'शैडो रन 3D' : 'Shadow Run 3D',
+            label: hi ? 'शैडो सर्फ़र्स' : 'Shadow Surfers',
             meta:
               shadowRunnerBestScore > 0
                 ? `${shadowRunnerBestScore.toLocaleString()} pts`
                 : hi
-                  ? '3-लेन अंतहीन दौड़'
-                  : '3-Lane Endless',
+                  ? 'सबवे 3-लेन दौड़'
+                  : 'Subway Endless',
             icon: <Zap className="w-4 h-4 text-[#FBBF24]" />,
             accent: 'hover:border-[#FBBF24]/75',
             onClick: onOpenShadowRunner,
