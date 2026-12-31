@@ -1186,7 +1186,7 @@ export const ShadowRunnerShell: React.FC<ShadowRunnerShellProps> = ({
               <span>
                 {hi ? 'अधिकतम गुणक' : 'Max'} ×{summary.maxMultiplier}
               </span>
-              {summary.keysCollected > 0 && (
+              {(summary.keysCollected ?? 0) > 0 && (
                 <>
                   <span aria-hidden="true" className="text-white/30">·</span>
                   <span className="text-[#67E8F9]">+{summary.keysCollected} Keys</span>
