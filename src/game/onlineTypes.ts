@@ -22,6 +22,7 @@ export type PvpArenaId = 'moonlit_ruin' | 'iron_foundry' | 'eclipse_sanctum';
 export type LevelDifficulty = 'easy' | 'normal' | 'hard' | 'extreme';
 
 export type LeaderboardCategory =
+  | 'shadow_runner'
   | 'top_players'
   | 'fastest_level'
   | 'highest_survival'

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Footprints,
+  Globe,
   KeyRound,
   Magnet,
   Pause,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   Shield,
   Sparkles,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../../game/audio';
 import { SKINS, SKIN_BY_ID } from '../../game/constants';
+import type { PlayerAccountProfile } from '../../game/onlineTypes';
 import {
   createRunnerState,
   declineRunnerRevive,
@@ -43,12 +46,18 @@ import type {
 } from '../../game/runner/types';
 import type { SaveData, SkinId } from '../../game/types';
 import { CoinIcon, SkinPortrait } from '../GameIcons';
+import type { OnlineHubTab } from '../OnlineHubModal';
 import { UI } from '../uiTokens';
 
 interface ShadowRunnerShellProps {
   save: SaveData;
   autostart?: boolean;
   backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
+  onlineAccount?: PlayerAccountProfile | null;
+  isOnline?: boolean;
+  cloudOnline?: boolean;
+  onlineCount?: number;
+  onOpenOnlineHub?: (tab?: OnlineHubTab) => void;
   onToggleMute: () => void;
   onSelectOrBuySkin: (skinId: SkinId) => void;
   onSelectOrBuyBoard?: (boardId: HoverboardId) => void;
@@ -81,6 +90,11 @@ export const ShadowRunnerShell: React.FC<ShadowRunnerShellProps> = ({
   save,
   autostart = false,
   backHandlerRef,
+  onlineAccount = null,
+  isOnline = true,
+  cloudOnline = false,
+  onlineCount = 0,
+  onOpenOnlineHub,
   onToggleMute,
   onSelectOrBuySkin,
   onSelectOrBuyBoard,
@@ -509,26 +523,76 @@ export const ShadowRunnerShell: React.FC<ShadowRunnerShellProps> = ({
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between safe-area-inset">
           {/* Top Utility Bar */}
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="runner-exit-btn"
-              onClick={onExit}
-              aria-label={hi ? '2D मोड्स पर जाएँ' : 'Switch to 2D Modes'}
-              className="pointer-events-auto h-10 px-3 rounded-[12px] bg-[#0F172A]/85 border border-white/20 text-[#F8FAFC] hover:bg-[#1E293B] active:scale-[0.96] transition-all flex items-center gap-1.5 text-[13px] font-bold cursor-pointer shadow-md"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>{hi ? '2D मोड्स' : '2D Modes'}</span>
-            </button>
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="runner-exit-btn"
+                onClick={onExit}
+                aria-label={hi ? '2D मोड्स पर जाएँ' : 'Switch to 2D Modes'}
+                className="h-10 px-2.5 sm:px-3 rounded-[12px] bg-[#0F172A]/85 border border-white/20 text-[#F8FAFC] hover:bg-[#1E293B] active:scale-[0.96] transition-all flex items-center gap-1.5 text-[12px] sm:text-[13px] font-bold cursor-pointer shadow-md"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">{hi ? '2D मोड्स' : '2D Modes'}</span>
+              </button>
+
+              {onOpenOnlineHub && (
+                <button
+                  type="button"
+                  data-testid="runner-online-btn"
+                  onClick={() => onOpenOnlineHub(onlineAccount ? 'leaderboards' : 'account')}
+                  aria-label={hi ? 'ऑनलाइन हब' : 'Online Hub'}
+                  className="h-10 px-2.5 rounded-[12px] bg-[#0F172A]/85 border border-[#38BDF8]/40 text-[#E0F2FE] hover:bg-[#1E293B] active:scale-[0.96] transition-all flex items-center gap-1.5 text-[12px] font-extrabold cursor-pointer shadow-md"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      !isOnline
+                        ? 'bg-[#EF4444]'
+                        : cloudOnline
+                          ? 'bg-[#4ADE80]'
+                          : 'bg-[#FACC15]'
+                    }`}
+                  />
+                  <Globe className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <span>
+                    {!isOnline
+                      ? hi
+                        ? 'ऑफ़लाइन'
+                        : 'Offline'
+                      : cloudOnline
+                        ? onlineCount > 0
+                          ? `${hi ? 'ऑनलाइन' : 'Online'} · ${onlineCount}`
+                          : hi
+                            ? 'ऑनलाइन'
+                            : 'Online'
+                        : hi
+                          ? 'साइन इन'
+                          : 'Online'}
+                  </span>
+                </button>
+              )}
+            </div>
 
             <div className="pointer-events-auto flex items-center gap-1.5">
+              {onOpenOnlineHub && (
+                <button
+                  type="button"
+                  data-testid="runner-leaderboard-btn"
+                  onClick={() => onOpenOnlineHub('leaderboards')}
+                  aria-label={hi ? 'ऑनलाइन रैंकिंग' : 'Global Leaderboard'}
+                  title={hi ? 'ऑनलाइन रैंकिंग' : 'Global Leaderboard'}
+                  className="w-10 h-10 rounded-[12px] bg-[#0F172A]/85 border border-[#FACC15]/45 text-[#FACC15] hover:bg-[#1E293B] active:scale-[0.96] transition-all flex items-center justify-center cursor-pointer shadow-md"
+                >
+                  <Trophy className="w-4 h-4" />
+                </button>
+              )}
               <div
                 data-testid="runner-menu-keys"
-                className="flex items-center gap-1 px-2.5 h-10 rounded-[12px] bg-[#0F172A]/85 border border-[#22D3EE]/40 text-[13px] font-extrabold tabular-nums text-[#67E8F9] shadow-md"
+                className="flex items-center gap-1 px-2 h-10 rounded-[12px] bg-[#0F172A]/85 border border-[#22D3EE]/40 text-[13px] font-extrabold tabular-nums text-[#67E8F9] shadow-md"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>{runnerSave.keys}</span>
               </div>
-              <div className="flex items-center gap-1.5 px-2.5 h-10 rounded-[12px] bg-[#0F172A]/85 border border-[#FACC15]/40 text-[13px] font-extrabold tabular-nums text-[#FDE047] shadow-md">
+              <div className="flex items-center gap-1 px-2 h-10 rounded-[12px] bg-[#0F172A]/85 border border-[#FACC15]/40 text-[13px] font-extrabold tabular-nums text-[#FDE047] shadow-md">
                 <CoinIcon />
                 <span>{save.totalCoins}</span>
               </div>
@@ -1205,23 +1269,34 @@ export const ShadowRunnerShell: React.FC<ShadowRunnerShellProps> = ({
               <span>{hi ? 'फिर दौड़ें!' : 'Run Again!'}</span>
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${onOpenOnlineHub ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => {
                   returnToMenu();
                   setGarageTab('boards');
                 }}
-                className="h-10 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/10 text-[13px] font-bold text-[#67E8F9] flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-10 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/10 text-[12px] sm:text-[13px] font-bold text-[#67E8F9] flex items-center justify-center gap-1 cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 text-[#FACC15]" />
-                <span>{hi ? 'होवरबोर्ड' : 'Boards'}</span>
+                <span>{hi ? 'बोर्ड्स' : 'Boards'}</span>
               </button>
+              {onOpenOnlineHub && (
+                <button
+                  type="button"
+                  data-testid="runner-summary-ranks-btn"
+                  onClick={() => onOpenOnlineHub('leaderboards')}
+                  className="h-10 rounded-[10px] bg-white/10 hover:bg-white/15 border border-[#FACC15]/30 text-[12px] sm:text-[13px] font-bold text-[#FDE047] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>{hi ? 'रैंक' : 'Ranks'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="runner-summary-menu-btn"
                 onClick={returnToMenu}
-                className="h-10 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/10 text-[13px] font-bold text-[#CBD5E1] cursor-pointer"
+                className="h-10 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/10 text-[12px] sm:text-[13px] font-bold text-[#CBD5E1] cursor-pointer"
               >
                 {hi ? 'मेन्यू' : 'Menu'}
               </button>

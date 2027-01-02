@@ -249,6 +249,42 @@ describe('SHADOW TRAP 4.0 — Authoritative Server Combat, Anti-Cheat & Security
       }).ok,
       false,
     );
+    // Accept valid Shadow Surfers runner score
+    assert.equal(
+      validateLeaderboardSubmission({
+        category: 'shadow_runner',
+        runnerScore: 14520,
+        runnerDistanceM: 940,
+        runnerEmbers: 85,
+        runDurationSec: 46,
+      }).ok,
+      true,
+    );
+    // Reject impossible / invalid Shadow Surfers runner score or impossible speed duration
+    assert.equal(
+      validateLeaderboardSubmission({
+        category: 'shadow_runner',
+        runnerScore: 99_999_999,
+        runnerDistanceM: 10,
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateLeaderboardSubmission({
+        category: 'shadow_runner',
+        runnerScore: 12000,
+        runnerDistanceM: 940,
+        runDurationSec: 2,
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateLeaderboardSubmission({
+        category: 'shadow_runner',
+        runnerScore: 0,
+      }).ok,
+      false,
+    );
 
     const events = computeServerGlobalEvents(new Date('2026-12-12T12:00:00.000Z'));
     assert.equal(events.length, 5);

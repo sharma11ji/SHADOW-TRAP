@@ -1391,6 +1391,7 @@ async function startServer(): Promise<void> {
 
   // Server-Verified Global Leaderboards (Top 100 + Tie-Break + Friends Scope + My Rank + Daily Challenge)
   const validLeaderboardCategories = new Set<LeaderboardCategory>([
+    'shadow_runner',
     'top_players',
     'fastest_level',
     'highest_survival',

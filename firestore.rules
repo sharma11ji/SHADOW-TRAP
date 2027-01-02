@@ -227,6 +227,28 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidRunnerLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'playerCode', 'skinId',
+          'bestScore', 'bestDistanceM', 'bestEmbers',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'playerCode', 'skinId',
+          'bestScore', 'bestDistanceM', 'bestEmbers',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidPlayerCode(data.playerCode)
+        && data.skinId is string && data.skinId.size() >= 1 && data.skinId.size() <= 40 && data.skinId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 25000000
+        && data.bestDistanceM is int && data.bestDistanceM >= 0 && data.bestDistanceM <= 500000
+        && data.bestEmbers is int && data.bestEmbers >= 0 && data.bestEmbers <= 500000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Admins Registry (client read-only for own entry, no client writes)
     // -------------------------------------------------------------------------
@@ -513,6 +535,40 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
 
       allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Shadow Runner Leaderboard (Public Non-PII Scores, Verified Owner Writes)
+    // -------------------------------------------------------------------------
+    match /runnerLeaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidRunnerLeaderboardEntry(incoming())
+        && incoming().uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidRunnerLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().playerCode == existing().playerCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().bestScore >= existing().bestScore
+        && incoming().bestDistanceM >= existing().bestDistanceM
+        && incoming().bestEmbers >= existing().bestEmbers
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'skinId', 'bestScore', 'bestDistanceM', 'bestEmbers', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
   }
 }
