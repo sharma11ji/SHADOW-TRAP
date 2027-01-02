@@ -140,6 +140,9 @@ export interface LeaderboardSubmissionPayload {
   clearTimeSec?: number;
   survivalWave?: number;
   survivalKills?: number;
+  runnerScore?: number;
+  runnerDistanceM?: number;
+  runnerEmbers?: number;
   xp?: number;
   playerLevel?: number;
   runDurationSec?: number;
@@ -157,6 +160,29 @@ export function validateLeaderboardSubmission(
 
   if (category === 'best_pvp') {
     return { ok: false, reason: 'PvP rankings are updated strictly by authoritative arena matches.' };
+  }
+
+  if (category === 'shadow_runner') {
+    const score = Math.floor(Number(payload.runnerScore));
+    const distM = Math.floor(Number(payload.runnerDistanceM ?? 0));
+    const dur =
+      payload.runDurationSec === undefined
+        ? Math.max(1, distM / 18)
+        : Number(payload.runDurationSec);
+    if (!Number.isFinite(score) || score <= 0 || score > 25_000_000) {
+      return { ok: false, reason: 'Runner score out of plausible bounds.' };
+    }
+    if (!Number.isFinite(distM) || distM < 0 || distM > 500_000) {
+      return { ok: false, reason: 'Runner distance out of plausible bounds.' };
+    }
+    if (!Number.isFinite(dur) || dur < 0 || (distM > 40 && dur < distM / 80)) {
+      return { ok: false, reason: 'Runner duration failed plausibility check.' };
+    }
+    return {
+      ok: true,
+      normalizedScore: score,
+      displayValue: `${score.toLocaleString()} pts · ${distM} m`,
+    };
   }
 
   if (category === 'fastest_level') {

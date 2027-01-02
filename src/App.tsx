@@ -188,8 +188,12 @@ import type {
 } from './game/types';
 import { SECRET_BOSS_DIALOGUE, SECRET_BOSS_LEVEL, STORY_CHAPTERS } from './game/v3data';
 import {
+  ensurePublicPlayerProfileInFirestore,
   fetchCloudSaveFromFirestore,
+  fetchOnlinePlayersFromFirestore,
+  submitRunnerScoreToFirestore,
   syncPublicPlayerProfileToFirestore,
+  updatePublicUsernameInFirestore,
   uploadCloudSaveToFirestore,
 } from './services/cloudService';
 import {
@@ -814,6 +818,10 @@ export default function App() {
     phase === 'paused';
 
   useAndroidBackNavigation(hasBackTarget, () => {
+    if (showOnlineHub) {
+      setShowOnlineHub(false);
+      return;
+    }
     if (shadowRunnerActive) {
       runnerBackRef.current?.();
       return;
@@ -870,10 +878,6 @@ export default function App() {
       setShowAchievementsModal(false);
       return;
     }
-    if (showOnlineHub) {
-      setShowOnlineHub(false);
-      return;
-    }
     if (showLevelEditor) {
       setShowLevelEditor(false);
       return;
@@ -917,7 +921,7 @@ export default function App() {
     });
     const unsubFlush = appUpdateService.registerBeforeInstallSaveFlush(async () => {
       persistSaveData(saveRef.current);
-      if (accountRef.current && navigator.onLine) {
+      if (auth.currentUser?.emailVerified && navigator.onLine) {
         await uploadCloudSaveToFirestore(saveRef.current);
       }
     });
@@ -978,14 +982,15 @@ export default function App() {
         return;
       }
 
-      // 1. Verify Firestore connectivity directly (powers Cloud Save even without Node backend)
+      // 1. Verify Firestore connectivity directly (powers Cloud Save, Friends & Ranks even without Node backend)
       const firestorePromise = testFirestoreConnection(Boolean(opts?.force));
 
       // 2. Connect optional Node/Express + WebSocket multiplayer relay if configured
+      let relayConnected = false;
       if (!onlineClient.isBackendConfigured()) {
         setRelayHealth('not_configured');
         setRelayError(
-          'Multiplayer server is not configured for this static host (set VITE_API_URL to connect). Cloud Save via Firebase still works.',
+          'Real-time PvP server is not configured for this static host. Cloud Save, Friends & Surfers Leaderboards work via Firebase!',
         );
       } else {
         setRelayHealth('checking');
@@ -997,6 +1002,7 @@ export default function App() {
             skinId: saveRef.current.selectedSkin,
             weaponId: saveRef.current.equippedWeapon,
           });
+          relayConnected = true;
           setRelayHealth('connected');
           setRelayError(null);
           void syncPublicPlayerProfileToFirestore(profile).catch(() => {});
@@ -1008,9 +1014,23 @@ export default function App() {
         }
       }
 
-      // 3. Sync Firestore Cloud Save automatically for verified Google accounts
+      // 3. Sync Firestore Cloud Profile, Online Roster & Cloud Save automatically
       const firestoreOk = await firestorePromise;
       if (firestoreOk && user.emailVerified && navigator.onLine) {
+        if (!relayConnected) {
+          const cloudProfile = await ensurePublicPlayerProfileInFirestore(
+            saveRef.current,
+            user.displayName,
+          );
+          if (cloudProfile) {
+            setAccount((prev) => prev ?? cloudProfile);
+          }
+          void fetchOnlinePlayersFromFirestore(30)
+            .then((res) => {
+              setOnlineCount((prev) => Math.max(prev, res.onlineCount));
+            })
+            .catch(() => {});
+        }
         void checkAndSyncCloudSave(true);
       }
     },
@@ -1884,8 +1904,25 @@ export default function App() {
     saveRef.current = nextSave;
     setSave(nextSave);
     persistSaveData(nextSave);
-    if (accountRef.current && navigator.onLine) {
-      uploadCloudSaveToFirestore(nextSave).catch(() => {});
+    const hasFirebaseSync = Boolean(auth.currentUser?.emailVerified && navigator.onLine);
+    if ((accountRef.current || hasFirebaseSync) && navigator.onLine) {
+      if (hasFirebaseSync) {
+        uploadCloudSaveToFirestore(nextSave).catch(() => {});
+        if (accountRef.current) {
+          submitRunnerScoreToFirestore(accountRef.current, summary).catch(() => {});
+        }
+      }
+      if (onlineClient.isAuthenticated()) {
+        onlineClient
+          .submitLeaderboardScore({
+            category: 'shadow_runner',
+            runnerScore: summary.score,
+            runnerDistanceM: summary.distanceM,
+            runnerEmbers: summary.embersCollected,
+            runDurationSec: summary.durationSec,
+          })
+          .catch(() => {});
+      }
     }
   }, []);
 
@@ -1895,7 +1932,7 @@ export default function App() {
     saveRef.current = res.nextSave;
     setSave(res.nextSave);
     persistSaveData(res.nextSave);
-    if (accountRef.current && navigator.onLine) {
+    if (auth.currentUser?.emailVerified && navigator.onLine) {
       uploadCloudSaveToFirestore(res.nextSave).catch(() => {});
     }
   }, []);
@@ -1922,7 +1959,7 @@ export default function App() {
     saveRef.current = nextSave;
     setSave(nextSave);
     persistSaveData(nextSave);
-    if (accountRef.current && navigator.onLine) {
+    if (auth.currentUser?.emailVerified && navigator.onLine) {
       uploadCloudSaveToFirestore(nextSave).catch(() => {});
     }
   }, []);
@@ -1943,7 +1980,7 @@ export default function App() {
     saveRef.current = nextSave;
     setSave(nextSave);
     persistSaveData(nextSave);
-    if (accountRef.current && navigator.onLine) {
+    if (auth.currentUser?.emailVerified && navigator.onLine) {
       uploadCloudSaveToFirestore(nextSave).catch(() => {});
     }
   }, []);
@@ -1963,6 +2000,9 @@ export default function App() {
     saveRef.current = nextSave;
     setSave(nextSave);
     persistSaveData(nextSave);
+    if (auth.currentUser?.emailVerified && navigator.onLine) {
+      uploadCloudSaveToFirestore(nextSave).catch(() => {});
+    }
   }, []);
 
   const handleUpdateTrollTouchSettings = useCallback((touchSettings: TrollTouchSettings) => {
@@ -2075,7 +2115,7 @@ export default function App() {
       persistSaveData(res.nextSave);
       setSave(res.nextSave);
       soundEngine.playEvents([{ type: res.isMilestone ? 'victory' : 'key', intensity: 1 }]);
-      if (accountRef.current && navigator.onLine) {
+      if (auth.currentUser?.emailVerified && navigator.onLine) {
         uploadCloudSaveToFirestore(res.nextSave).catch(() => {});
       }
     }
@@ -2675,6 +2715,18 @@ export default function App() {
             save={save}
             autostart={runnerAutostart || (bootConfig.shadowRunner && bootConfig.autostart)}
             backHandlerRef={runnerBackRef}
+            onlineAccount={account}
+            isOnline={isOnline}
+            cloudOnline={Boolean(
+              authSession.user?.emailVerified &&
+                isOnline &&
+                firestoreHealth.health !== 'offline',
+            )}
+            onlineCount={onlineCount}
+            onOpenOnlineHub={(tab?: OnlineHubTab) => {
+              setOnlineHubTab(tab ?? 'leaderboards');
+              setShowOnlineHub(true);
+            }}
             onToggleMute={handleToggleSound}
             onSelectOrBuySkin={handleRunnerSelectOrBuySkin}
             onSelectOrBuyBoard={handleRunnerSelectOrBuyBoard}

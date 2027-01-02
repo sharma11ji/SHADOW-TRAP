@@ -139,6 +139,9 @@ test('firestore.rules file exists and enforces default deny, Eight Pillars, and 
   assert.match(rules, /match \/communityLevels\/\{levelId\}/);
   assert.match(rules, /match \/likes\/\{userId\}/);
   assert.match(rules, /match \/contentReports\/\{reportId\}/);
+  assert.match(rules, /function isValidRunnerLeaderboardEntry\(/);
+  assert.match(rules, /match \/runnerLeaderboard\/\{userId\}/);
+  assert.match(rules, /incoming\(\)\.bestScore >= existing\(\)\.bestScore/);
   assert.match(rules, /existsAfter\(/);
   assert.match(rules, /email_verified == true/);
   // No hardcoded admin email allowed

@@ -68,7 +68,7 @@ export const HOVERBOARD_BY_ID: Record<HoverboardId, HoverboardDef> = {
 
 const VALID_BOARDS = new Set<HoverboardId>(['classic', 'flame', 'neon', 'gold']);
 
-export function createDefaultShadowRunnerSave(): ShadowRunnerSaveState {
+export function createDefaultShadowRunnerSave(): Required<ShadowRunnerSaveState> {
   return {
     bestScore: 0,
     bestDistanceM: 0,
@@ -83,7 +83,7 @@ export function createDefaultShadowRunnerSave(): ShadowRunnerSaveState {
   };
 }
 
-export function sanitizeShadowRunnerSave(input: unknown): ShadowRunnerSaveState {
+export function sanitizeShadowRunnerSave(input: unknown): Required<ShadowRunnerSaveState> {
   if (!input || typeof input !== 'object') {
     return createDefaultShadowRunnerSave();
   }
@@ -123,7 +123,7 @@ export function sanitizeShadowRunnerSave(input: unknown): ShadowRunnerSaveState 
 export function applyRunnerRunToSave(
   prev: ShadowRunnerSaveState | undefined,
   summary: RunnerRunSummary,
-): ShadowRunnerSaveState {
+): Required<ShadowRunnerSaveState> {
   const base = sanitizeShadowRunnerSave(prev);
   return {
     ...base,
@@ -140,7 +140,7 @@ export function applyRunnerRunToSave(
 export function mergeShadowRunnerSave(
   local: ShadowRunnerSaveState | undefined,
   cloud: ShadowRunnerSaveState | undefined,
-): ShadowRunnerSaveState {
+): Required<ShadowRunnerSaveState> {
   const a = sanitizeShadowRunnerSave(local);
   const b = sanitizeShadowRunnerSave(cloud);
   const mergedBoards = Array.from(new Set<HoverboardId>([...a.unlockedBoards, ...b.unlockedBoards]));

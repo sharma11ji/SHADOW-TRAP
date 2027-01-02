@@ -50,6 +50,15 @@ import {
   type OnlineHubStatus,
   type ServiceHealth,
 } from '../services/authSession';
+import {
+  fetchFriendsFromFirestore,
+  fetchOnlinePlayersFromFirestore,
+  fetchRunnerLeaderboardFromFirestore,
+  removeFriendInFirestore,
+  respondFriendRequestInFirestore,
+  searchPlayersInFirestore,
+  sendFriendRequestInFirestore,
+} from '../services/cloudService';
 import { onlineClient, type WsConnectionStatus } from '../services/onlineClient';
 import { GoogleIcon, ModalShell, type ModalTabItem } from './ModalShell';
 import { UI } from './uiTokens';
@@ -214,6 +223,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
 
   // Friends state
   const [friends, setFriends] = useState<FriendRecord[]>([]);
+  const [cloudPlayers, setCloudPlayers] = useState<FriendRecord[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestRecord[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestRecord[]>([]);
   const [serverInvites, setServerInvites] = useState<RoomInviteRecord[]>([]);
@@ -224,7 +234,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   const [friendsError, setFriendsError] = useState<string | null>(null);
 
   // Leaderboards state
-  const [lbCategory, setLbCategory] = useState<LeaderboardCategory>('top_players');
+  const [lbCategory, setLbCategory] = useState<LeaderboardCategory>('shadow_runner');
   const [lbScope, setLbScope] = useState<'global' | 'friends'>('global');
   const [lbPeriod, setLbPeriod] = useState('all');
   const [lbTotalCount, setLbTotalCount] = useState(0);
@@ -252,6 +262,8 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   const canCallRelayRest =
     isOnline && relayHealth !== 'not_configured' && relayHealth !== 'offline';
   const canUseRealtimeWs = isOnline && wsStatus === 'connected' && Boolean(account);
+  const canUseFirestoreOnline =
+    isOnline && firestoreHealth !== 'offline' && Boolean(firebaseUser);
 
   useEffect(() => {
     if (account?.username) setRenameInput(account.username);
@@ -276,6 +288,10 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     if (!canCallRelayRest) {
       setPublicRooms([]);
       setRoomsError(relayError);
+      if (canUseFirestoreOnline) {
+        const res = await fetchOnlinePlayersFromFirestore(25);
+        setCloudPlayers(res.players);
+      }
       return;
     }
     setRoomsLoading(true);
@@ -291,58 +307,108 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     } finally {
       setRoomsLoading(false);
     }
-  }, [canCallRelayRest, relayError]);
+  }, [canCallRelayRest, relayError, canUseFirestoreOnline]);
 
   const loadFriends = useCallback(async () => {
-    if (!canCallRelayRest || !account) {
-      setFriends([]);
-      setIncomingRequests([]);
-      setOutgoingRequests([]);
-      setServerInvites([]);
-      setFriendsError(canCallRelayRest ? null : relayError);
+    if (canCallRelayRest && account) {
+      setFriendsError(null);
+      try {
+        const res = await onlineClient.fetchFriends();
+        setFriends(res.friends);
+        setIncomingRequests(res.incomingRequests);
+        setOutgoingRequests(res.outgoingRequests);
+        setServerInvites(res.invites);
+      } catch (err) {
+        setFriendsError(
+          err instanceof Error ? err.message : 'Unable to load friends list from server.',
+        );
+      }
       return;
     }
-    setFriendsError(null);
-    try {
-      const res = await onlineClient.fetchFriends();
-      setFriends(res.friends);
-      setIncomingRequests(res.incomingRequests);
-      setOutgoingRequests(res.outgoingRequests);
-      setServerInvites(res.invites);
-    } catch (err) {
-      setFriendsError(
-        err instanceof Error ? err.message : 'Unable to load friends list from server.',
-      );
+    if (canUseFirestoreOnline) {
+      setFriendsError(null);
+      try {
+        const [fRes, pRes] = await Promise.all([
+          fetchFriendsFromFirestore(),
+          fetchOnlinePlayersFromFirestore(25),
+        ]);
+        setFriends(fRes.friends);
+        setIncomingRequests(fRes.incomingRequests);
+        setOutgoingRequests(fRes.outgoingRequests);
+        setServerInvites([]);
+        setCloudPlayers(pRes.players.filter((p) => p.uid !== firebaseUser?.uid));
+      } catch (err) {
+        setFriendsError(
+          err instanceof Error ? err.message : 'Unable to load cloud friends list.',
+        );
+      }
+      return;
     }
-  }, [canCallRelayRest, account, relayError]);
+    setFriends([]);
+    setIncomingRequests([]);
+    setOutgoingRequests([]);
+    setServerInvites([]);
+    setFriendsError(canCallRelayRest ? null : relayError);
+  }, [canCallRelayRest, account, relayError, canUseFirestoreOnline, firebaseUser?.uid]);
 
   const loadLeaderboard = useCallback(async () => {
-    if (!canCallRelayRest) {
-      setLbEntries([]);
-      setLbTotalCount(0);
-      setLbMyRank(null);
-      setLbError(relayError);
+    if (canCallRelayRest) {
+      setLbLoading(true);
+      setLbError(null);
+      try {
+        const res = await onlineClient.fetchLeaderboard(lbCategory, { scope: lbScope });
+        setLbPeriod(res.periodKey);
+        setLbEntries(res.entries);
+        setLbTotalCount(res.totalCount);
+        setLbMyRank(res.myRank);
+        setLbLoading(false);
+        return;
+      } catch (err) {
+        if (lbCategory !== 'shadow_runner') {
+          setLbEntries([]);
+          setLbTotalCount(0);
+          setLbMyRank(null);
+          setLbError(
+            err instanceof Error ? err.message : 'Unable to load rankings from server.',
+          );
+          setLbLoading(false);
+          return;
+        }
+      }
+    }
+
+    if (lbCategory === 'shadow_runner' || canUseFirestoreOnline) {
+      setLbLoading(true);
+      setLbError(null);
+      try {
+        const res = await fetchRunnerLeaderboardFromFirestore(
+          lbScope,
+          friends.map((f) => f.uid),
+          save,
+          account,
+        );
+        setLbPeriod('all');
+        setLbEntries(res.entries);
+        setLbTotalCount(res.totalCount);
+        setLbMyRank(res.myRank);
+      } catch (err) {
+        setLbEntries([]);
+        setLbTotalCount(0);
+        setLbMyRank(null);
+        setLbError(
+          err instanceof Error ? err.message : 'Unable to load cloud rankings.',
+        );
+      } finally {
+        setLbLoading(false);
+      }
       return;
     }
-    setLbLoading(true);
-    setLbError(null);
-    try {
-      const res = await onlineClient.fetchLeaderboard(lbCategory, { scope: lbScope });
-      setLbPeriod(res.periodKey);
-      setLbEntries(res.entries);
-      setLbTotalCount(res.totalCount);
-      setLbMyRank(res.myRank);
-    } catch (err) {
-      setLbEntries([]);
-      setLbTotalCount(0);
-      setLbMyRank(null);
-      setLbError(
-        err instanceof Error ? err.message : 'Unable to load rankings from server.',
-      );
-    } finally {
-      setLbLoading(false);
-    }
-  }, [canCallRelayRest, lbCategory, lbScope, relayError]);
+
+    setLbEntries([]);
+    setLbTotalCount(0);
+    setLbMyRank(null);
+    setLbError(relayError);
+  }, [canCallRelayRest, lbCategory, lbScope, relayError, canUseFirestoreOnline, friends, save, account]);
 
   const loadEvents = useCallback(async () => {
     if (!canCallRelayRest) {
@@ -368,7 +434,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
   useEffect(() => {
     if (tab === 'rooms') {
       void loadPublicRooms();
-      if (account) void loadFriends();
+      if (account || canUseFirestoreOnline) void loadFriends();
     } else if (tab === 'friends') {
       void loadFriends();
     } else if (tab === 'leaderboards') {
@@ -376,7 +442,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     } else if (tab === 'events') {
       void loadEvents();
     }
-  }, [tab, account, relayHealth, loadPublicRooms, loadFriends, loadLeaderboard, loadEvents]);
+  }, [tab, account, canUseFirestoreOnline, relayHealth, loadPublicRooms, loadFriends, loadLeaderboard, loadEvents]);
 
   useEffect(() => {
     if (tab !== 'events' || events.length === 0) return;
@@ -443,7 +509,9 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
     e.preventDefault();
     if (!searchQuery.trim() || !account) return;
     try {
-      const results = await onlineClient.searchPlayers(searchQuery.trim());
+      const results = canCallRelayRest
+        ? await onlineClient.searchPlayers(searchQuery.trim())
+        : await searchPlayersInFirestore(searchQuery.trim());
       setSearchResults(results);
       if (results.length === 0) {
         setFriendNotice(hi ? 'कोई खिलाड़ी नहीं मिला।' : 'No matching players found.');
@@ -457,7 +525,11 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
 
   const handleSendFriendRequest = async (payload: { targetUid?: string; targetCode?: string }) => {
     try {
-      await onlineClient.sendFriendRequest(payload);
+      if (canCallRelayRest) {
+        await onlineClient.sendFriendRequest(payload);
+      } else if (account) {
+        await sendFriendRequestInFirestore(payload, account);
+      }
       setFriendNotice(hi ? 'फ्रेंड रिक्वेस्ट भेजी गई!' : 'Friend request sent!');
       setDirectFriendCode('');
       void loadFriends();
@@ -468,7 +540,11 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
 
   const handleRespondRequest = async (reqId: string, action: 'accept' | 'reject') => {
     try {
-      await onlineClient.respondFriendRequest(reqId, action);
+      if (canCallRelayRest) {
+        await onlineClient.respondFriendRequest(reqId, action);
+      } else {
+        await respondFriendRequestInFirestore(reqId, action);
+      }
       setFriendNotice(
         action === 'accept'
           ? hi ? 'दोस्त जोड़ा गया!' : 'Friend added!'
@@ -577,7 +653,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
             className={`${UI.chip} ${
               hubStatus === 'online'
                 ? 'text-[#38BDF8]'
-                : hubStatus === 'authenticated'
+                : hubStatus === 'authenticated' || (canUseFirestoreOnline && relayHealth === 'not_configured')
                   ? 'text-[#4ADE80]'
                   : hubStatus === 'connecting' || hubStatus === 'signing_in'
                     ? 'text-[#A78BFA]'
@@ -600,10 +676,10 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 <span>{getOnlineHubStatusLabel(hubStatus, language)}</span>
               </>
-            ) : hubStatus === 'authenticated' ? (
+            ) : hubStatus === 'authenticated' || (canUseFirestoreOnline && relayHealth === 'not_configured') ? (
               <>
                 <Cloud className="w-3.5 h-3.5" />
-                <span>{getOnlineHubStatusLabel(hubStatus, language)}</span>
+                <span>{hi ? 'क्लाउड ऑनलाइन' : 'Cloud Online'}</span>
               </>
             ) : (
               <>
@@ -612,7 +688,7 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
               </>
             )}
           </span>
-          {hubStatus === 'connection_error' && (
+          {hubStatus === 'connection_error' && !(canUseFirestoreOnline && relayHealth === 'not_configured') && (
             <button
               type="button"
               data-testid="hub-retry-btn"
@@ -654,23 +730,40 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
           </div>
         )}
 
-        {isOnline && relayUnavailable && tab !== 'account' && (
+        {isOnline && relayUnavailable && canUseFirestoreOnline && (tab === 'friends' || tab === 'leaderboards') && (
+          <div className="px-2.5 py-2 rounded-[8px] bg-[#102A1E] border border-[#4ADE80]/35 text-[12px] text-[#D1FAE5] flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <Cloud className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+              <span>
+                {hi
+                  ? 'Firebase क्लाउड ऑनलाइन सक्रिय · ग्लोबल रैंकिंग, दोस्त और क्लाउड सेव चालू हैं!'
+                  : 'Firebase Cloud Online · Global Ranks, Friends & Cloud Save are live!'}
+              </span>
+            </span>
+          </div>
+        )}
+
+        {isOnline && relayUnavailable && tab !== 'account' && !(canUseFirestoreOnline && (tab === 'friends' || tab === 'leaderboards')) && (
           <div className="px-2.5 py-2 rounded-[8px] bg-[#241724] border border-[#F43F5E]/35 text-[12px] text-[#FECDD3] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-semibold text-[#FDA4AF]">
                 {relayHealth === 'not_configured'
                   ? hi
-                    ? 'मल्टीप्लेयर सर्वर इस होस्ट पर कॉन्फ़िगर नहीं है'
-                    : 'Multiplayer backend not configured on this host'
+                    ? 'रीयल-टाइम PvP रूम सर्वर अलग से कॉन्फ़िगर नहीं है'
+                    : 'Real-time PvP Relay Server not configured on this host'
                   : hi
                     ? 'मल्टीप्लेयर सर्वर से कनेक्शन त्रुटि'
                     : 'Multiplayer server unavailable'}
               </div>
               <div className="text-[#E2E8F0]/85 leading-snug">
-                {relayError ||
-                  (hi
-                    ? 'Rooms, Friends, Ranks और Events के लिए लाइव बैकएंड आवश्यक है।'
-                    : 'Rooms, Friends, Ranks, and Events require a running multiplayer backend.')}
+                {canUseFirestoreOnline
+                  ? hi
+                    ? 'Friends, Surfers Ranks और Cloud Save Firebase से सक्रिय हैं! रीयल-टाइम PvP Rooms के लिए VITE_API_URL सर्वर आवश्यक है।'
+                    : 'Friends, Surfers Ranks & Cloud Save are active via Firebase! Real-time PvP Rooms require a WebSocket server.'
+                  : relayError ||
+                    (hi
+                      ? 'ऑनलाइन सेवाओं के लिए कृपया Google से साइन इन करें।'
+                      : 'Sign in with Google to use Firebase Cloud Online features.')}
               </div>
             </div>
             <button
@@ -1317,7 +1410,11 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                           <button
                             type="button"
                             onClick={async () => {
-                              await onlineClient.removeFriend(f.uid);
+                              if (canCallRelayRest) {
+                                await onlineClient.removeFriend(f.uid);
+                              } else {
+                                await removeFriendInFirestore(f.uid);
+                              }
                               void loadFriends();
                             }}
                             className={UI.btnSecondarySm}
@@ -1329,6 +1426,36 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
                     ))}
                   </div>
                 )}
+
+                {cloudPlayers.length > 0 && (
+                  <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                      {hi ? 'ऑनलाइन खिलाड़ी' : 'Active Cloud Players'}
+                    </div>
+                    <div className="flex flex-col gap-1 max-h-32 overflow-y-auto">
+                      {cloudPlayers
+                        .filter((cp) => !friends.some((f) => f.uid === cp.uid))
+                        .slice(0, 8)
+                        .map((cp) => (
+                          <div key={cp.uid} className="p-1.5 rounded-[6px] bg-[#0E0F1A] border border-white/[0.06] flex items-center justify-between gap-2 text-[12px]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${cp.online ? 'bg-[#4ADE80]' : 'bg-[#64748B]'}`} />
+                              <span className="font-semibold text-[#F8FAFC] truncate">{cp.username}</span>
+                              <span className="text-[11px] font-mono text-[#94A3B8] hidden sm:inline">{cp.playerCode}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!account}
+                              onClick={() => void handleSendFriendRequest({ targetUid: cp.uid })}
+                              className={`${UI.btnPrimaryXs} disabled:opacity-40`}
+                            >
+                              {hi ? 'जोड़ें' : 'Add'}
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1337,9 +1464,10 @@ export const OnlineHubModal: React.FC<OnlineHubModalProps> = ({
         {/* TAB 3: LEADERBOARDS */}
         {tab === 'leaderboards' && (
           <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
               {(
                 [
+                  { id: 'shadow_runner', label: hi ? 'सर्फर्स' : 'Surfers' },
                   { id: 'top_players', label: hi ? 'टॉप' : 'Top' },
                   { id: 'fastest_level', label: hi ? 'तेज़' : 'Fastest' },
                   { id: 'highest_survival', label: hi ? 'सर्वाइवल' : 'Survival' },

@@ -187,7 +187,7 @@ export interface RunnerRunSummary {
   isNewBestDistance: boolean;
   embersCollected: number;
   relicsCollected: number;
-  keysCollected: number;
+  keysCollected?: number;
   coinsEarned: number;
   maxMultiplier: number;
   realmReached: WorldId;
@@ -232,10 +232,10 @@ export interface ShadowRunnerSaveState {
   totalRuns: number;
   totalDistanceM: number;
   totalEmbersCollected: number;
-  keys: number;
-  hoverboards: number;
-  selectedBoard: HoverboardId;
-  unlockedBoards: HoverboardId[];
+  keys?: number;
+  hoverboards?: number;
+  selectedBoard?: HoverboardId;
+  unlockedBoards?: HoverboardId[];
 }
 
 export interface RunnerState {
